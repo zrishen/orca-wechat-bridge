@@ -174,6 +174,9 @@ function createFakeBridge(options: FakeBridgeOptions): FakeBridgeHarness {
       calls.push({ method: 'setMirror', args: [enabled] })
       return options.setMirror ? options.setMirror(enabled) : bridgeResult('mirror-ok')
     },
+    setLanguage(language: string) {
+      calls.push({ method: 'setLanguage', args: [language] })
+    },
     async importLegacy() {
       calls.push({ method: 'importLegacy', args: [] })
       return options.importLegacy ? options.importLegacy() : bridgeResult('legacy-import-ok')
@@ -572,6 +575,46 @@ test('status bar text and state tone follow the language setting, panel uiLang a
   await autoWorker.deactivate()
 })
 
+test('effective UI language is passed to the bridge for explicit settings and auto uiLang', async () => {
+  const enFake = createFakeBridge({ initial: loggedInSnapshot() })
+  const enHost = mockHost({ settings: { language: 'en', dataDir: DATA_DIR } })
+  const enWorker = await mountInstance(
+    createWorker({ createBridge: enFake.factory, postThrottleMs: 0 }),
+    enHost
+  )
+  await enWorker.request('wechat.state')
+  assert.equal(enFake.options?.language, 'en')
+  await enWorker.request('wechat.refresh', { uiLang: 'zh-CN' })
+  assert.equal(enFake.calls.filter((call) => call.method === 'setLanguage').at(-1)?.args[0], 'en')
+  await enWorker.deactivate()
+
+  const zhFake = createFakeBridge({ initial: loggedInSnapshot() })
+  const zhHost = mockHost({ settings: { language: 'zh-CN', dataDir: DATA_DIR } })
+  const zhWorker = await mountInstance(
+    createWorker({ createBridge: zhFake.factory, postThrottleMs: 0 }),
+    zhHost
+  )
+  await zhWorker.request('wechat.state')
+  assert.equal(zhFake.options?.language, 'zh-CN')
+  await zhWorker.request('wechat.refresh', { uiLang: 'en' })
+  assert.equal(zhFake.calls.filter((call) => call.method === 'setLanguage').at(-1)?.args[0], 'zh-CN')
+  await zhWorker.deactivate()
+
+  const autoFake = createFakeBridge({ initial: loggedInSnapshot() })
+  const autoHost = mockHost({ settings: { language: 'auto', dataDir: DATA_DIR } })
+  const autoWorker = await mountInstance(
+    createWorker({ createBridge: autoFake.factory, postThrottleMs: 0 }),
+    autoHost
+  )
+  await autoWorker.request('wechat.state')
+  assert.equal(autoFake.options?.language, 'en')
+  await autoWorker.request('wechat.refresh', { uiLang: 'zh-CN' })
+  assert.equal(autoFake.calls.filter((call) => call.method === 'setLanguage').at(-1)?.args[0], 'zh-CN')
+  await autoWorker.request('wechat.refresh', { uiLang: 'en' })
+  assert.equal(autoFake.calls.filter((call) => call.method === 'setLanguage').at(-1)?.args[0], 'en')
+  await autoWorker.deactivate()
+})
+
 test('wechat.cached serves the latest in-memory snapshot without probing or refreshing', async () => {
   const fake = createFakeBridge({ initial: loggedInSnapshot() })
   const host = mockHost({ settings: { language: 'zh-CN', dataDir: DATA_DIR } })
@@ -779,6 +822,7 @@ test('real coordinator: logged-in activate starts polling and snapshots/status b
       runtime,
       ilink,
       legacyDir: join(options.dataDir, 'no-legacy-dir'),
+      language: options.language,
       onSnapshot: options.onSnapshot,
       onLog: options.onLog
     })
@@ -861,6 +905,7 @@ test('real coordinator: logged-out activate stays idle without polling or creati
       runtime,
       ilink,
       legacyDir: join(options.dataDir, 'no-legacy-dir'),
+      language: options.language,
       onSnapshot: options.onSnapshot,
       onLog: options.onLog
     })

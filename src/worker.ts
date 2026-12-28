@@ -43,6 +43,8 @@ export interface WorkerBridge {
   refresh(): Promise<BridgeSnapshotV2>
   selectBot(botId: string, chatId?: string): Promise<BridgeActionResult>
   setMirror(enabled: boolean): Promise<BridgeActionResult>
+  /** Updates the effective UI language used for future inbound WeChat wrappers. */
+  setLanguage(language: UiLanguage): void
   importLegacy(): Promise<BridgeActionResult>
 }
 
@@ -52,6 +54,8 @@ export interface WorkerBridgeFactoryOptions {
   allowedAttachmentDirs: string[]
   /** Orca's encrypted plugin secrets (`secrets:own`), used for WeChat tokens when available. */
   secrets?: SecretStore
+  /** Effective UI language at bridge creation time. */
+  language: UiLanguage
   onSnapshot: (snapshot: BridgeSnapshotV2) => void
   onLog: (entry: BridgeLogEntry) => void
 }
@@ -97,6 +101,7 @@ export function createDefaultBridge(options: WorkerBridgeFactoryOptions): Worker
     runtime,
     ilink,
     allowedAttachmentDirs: options.allowedAttachmentDirs,
+    language: options.language,
     onSnapshot: options.onSnapshot,
     onLog: options.onLog
   })
@@ -501,11 +506,22 @@ function createBridgeForState(state: WorkerRuntimeState): WorkerBridge {
     dataDir: state.dataDir,
     allowedAttachmentDirs: state.attachmentDirs,
     secrets: orcaSecretStore(state.orca),
+    language: effectiveUiLanguage(state),
     onSnapshot: (snapshot) => handleBridgeSnapshot(state, snapshot),
     onLog: (entry) => logLine(state, `wechat: [${entry.level}] ${entry.message}`)
   })
   state.bridge = bridge
   return bridge
+}
+
+function syncBridgeLanguage(state: WorkerRuntimeState): void {
+  const bridge = state.bridge
+  if (!bridge) return
+  try {
+    bridge.setLanguage(effectiveUiLanguage(state))
+  } catch (error) {
+    logLine(state, `wechat: language update failed (${errorText(error)})`)
+  }
 }
 
 async function initializeState(state: WorkerRuntimeState): Promise<void> {
@@ -685,6 +701,7 @@ function registerHandlers(state: WorkerRuntimeState, orca: OrcaWorkerApi): void 
     if (input && (input.uiLang === 'zh-CN' || input.uiLang === 'en')) {
       state.uiLang = input.uiLang
       updateStatusBarNow(state)
+      syncBridgeLanguage(state)
     }
     await state.ready
     const bridge = state.bridge
@@ -847,6 +864,7 @@ function activateInstance(orca: OrcaWorkerApi, deps: WorkerDependencies): Worker
           if (state.disposed) return
           state.lastBarKey = ''
           updateStatusBarNow(state)
+          syncBridgeLanguage(state)
         })()
         return
       }

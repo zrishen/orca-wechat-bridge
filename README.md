@@ -33,7 +33,7 @@ Coming from the older `orca-im-bridge`? Stop its scheduled task before signing i
 ## Features
 
 - **Chat with any open Orca Bot chat.** The panel lists your existing Bots and their open chats, with real Orca avatars. Switch with a click, or with `/bot` and `/chat` in WeChat. The bridge never creates a Bot or a chat.
-- **One conversation across desktop and phone.** WeChat and Orca desktop share the same chat and context.
+- **One conversation across desktop and phone.** WeChat and Orca desktop share the same chat and context. Messages sent from WeChat reach the Bot with a short wrapper and file hint in the plugin's interface language.
 - **Follow desktop work from your phone.** New completed replies from the desktop chat can be mirrored to WeChat. Old history is not replayed, and replies to messages sent from WeChat are not duplicated.
 - **Photos, files, video, and voice.** Send media from WeChat to the Bot. The Bot can send files back by writing `[WX_FILE:<absolute path>]` in a reply. Files must be in the bridge's `outbox` folder (`%LOCALAPPDATA%\orca-wechat-bridge\outbox` by default) or a folder you allowlist in `attachmentDirs`.
 - **Chinese and English UI.** Follows Orca's interface language by default, with a `中文` / `EN` switch in the panel.
@@ -118,7 +118,7 @@ Orca loads the `.ts` / `.tsx` sources directly, so there is no build step. Type 
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test . (14 test files, 184 tests)
+npm test                # orca plugin test . (14 test files, 190 tests)
 orca plugin check .     # render every panel scenario
 orca plugin inspect . --json
 ```

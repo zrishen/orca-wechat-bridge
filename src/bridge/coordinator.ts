@@ -60,6 +60,7 @@ import {
   shortId
 } from './state'
 import type { BridgeStateFile, MirrorCursorState, MirrorState, PendingTurnRecord } from './state'
+import type { UiLanguage } from '../protocol'
 
 // ---------------------------------------------------------------------------
 // Public types (BridgeSnapshotV2 subset, §8.2)
@@ -227,7 +228,11 @@ export function parseBotArgs(args: string): { token: string; remainder: string }
   return { token: match[1], remainder: (match[2] ?? '').trim() }
 }
 
-export function wxFileHint(outboxDir?: string): string {
+export function wxFileHint(outboxDir?: string, language: UiLanguage = 'zh-CN'): string {
+  if (language === 'en') {
+    const where = outboxDir ? `the outbox folder ${outboxDir}` : 'the outbox folder'
+    return `(From WeChat; reply directly with your answer. To send a local file or image, put it in ${where} or a folder allowlisted in the plugin settings, then write [WX_FILE:<absolute path>] in your reply.)`
+  }
   const where = outboxDir ? `出站目录 ${outboxDir}` : '出站目录'
   return `（来自微信；请直接回复正文；如需发送本地文件或图片，请先把文件放入${where}或在插件设置允许的白名单目录中，再在回复中写 [WX_FILE:绝对路径]）`
 }
@@ -243,6 +248,8 @@ export interface InboundMediaSummary {
 export interface ComposeInboundOptions {
   /** Dedicated outbox directory shown in the file hint so the Bot knows where to put files. */
   outboxDir?: string
+  /** Effective plugin UI language for the injected wrapper (defaults to Chinese). */
+  language?: UiLanguage
 }
 
 export function composeInboundText(
@@ -250,11 +257,14 @@ export function composeInboundText(
   media: InboundMediaSummary[] = [],
   options: ComposeInboundOptions = {}
 ): string {
-  const head = texts.length > 0 ? `[微信·主人] ${texts.join('\n\n')}` : '[微信·主人]'
-  let body = `${head}\n${wxFileHint(options.outboxDir)}`
+  const language: UiLanguage = options.language === 'en' ? 'en' : 'zh-CN'
+  const marker = language === 'en' ? '[WeChat owner]' : '[微信·主人]'
+  const head = texts.length > 0 ? `${marker} ${texts.join('\n\n')}` : marker
+  let body = `${head}\n${wxFileHint(options.outboxDir, language)}`
   if (media.length > 0) {
-    const lines = media.map((item) => `- ${mediaKindLabel(item.kind)} (${item.mime}): \`${item.path}\``)
-    body += `\n\n【随消息发来的微信媒体】\n${lines.join('\n')}`
+    const lines = media.map((item) => `- ${mediaKindLabel(item.kind, language)} (${item.mime}): \`${item.path}\``)
+    const mediaHeader = language === 'en' ? '[WeChat media attached]' : '【随消息发来的微信媒体】'
+    body += `\n\n${mediaHeader}\n${lines.join('\n')}`
   }
   return body
 }
@@ -280,9 +290,21 @@ export const HISTORY_USAGE_TEXT = `用法：/history [N]，N 为 1–${HISTORY_M
 export const HISTORY_EMPTY_TEXT = '还没有可显示的文字聊天记录。'
 export const SYNC_USAGE_TEXT = '用法：/sync [on|off]；不带参数查看当前聊天同步开关状态。'
 
-const WECHAT_USER_PREFIX = '[微信·主人]'
-const WECHAT_MEDIA_HEADER = '【随消息发来的微信媒体】'
-const WECHAT_HINT_PREFIX = '（来自微信；'
+const WECHAT_USER_PREFIXES = ['[微信·主人]', '[WeChat owner]'] as const
+const WECHAT_MEDIA_HEADERS = ['【随消息发来的微信媒体】', '[WeChat media attached]'] as const
+const WECHAT_HINT_PREFIXES = ['（来自微信；', '(From WeChat;'] as const
+
+function wechatUserPrefix(text: string): string | undefined {
+  return WECHAT_USER_PREFIXES.find((prefix) => text.startsWith(prefix))
+}
+
+function isWechatMediaHeader(line: string): boolean {
+  return WECHAT_MEDIA_HEADERS.some((header) => line === header)
+}
+
+function isWechatHintLine(line: string): boolean {
+  return WECHAT_HINT_PREFIXES.some((prefix) => line.startsWith(prefix))
+}
 
 /** Parse the optional `/history [N]` argument; returns null for invalid or out-of-range input. */
 export function parseHistoryCount(args: string): number | null {
@@ -296,18 +318,19 @@ export function parseHistoryCount(args: string): number | null {
 
 /**
  * Show WeChat-originated user messages from the Home Chat without the bridge's own wrappers:
- * the `[微信·主人]` prefix, the appended hint line and the inbound media list.
+ * the WeChat owner prefix, the appended hint line and the inbound media list (Chinese or English).
  */
 export function cleanUserHistoryText(raw: string): string {
   const normalized = (raw ?? '').replace(/\r\n?/g, '\n').trim()
-  if (!normalized.startsWith(WECHAT_USER_PREFIX)) return normalized
-  let rest = normalized.slice(WECHAT_USER_PREFIX.length)
+  const prefix = wechatUserPrefix(normalized)
+  if (!prefix) return normalized
+  let rest = normalized.slice(prefix.length)
   if (rest.startsWith(' ') || rest.startsWith('\t')) rest = rest.slice(1)
   const lines: string[] = []
   for (const line of rest.split('\n')) {
     const trimmed = line.trim()
-    if (trimmed === WECHAT_MEDIA_HEADER) break
-    if (trimmed.startsWith(WECHAT_HINT_PREFIX)) continue
+    if (isWechatMediaHeader(trimmed)) break
+    if (isWechatHintLine(trimmed)) continue
     lines.push(line)
   }
   return lines.join('\n').trim()
@@ -481,7 +504,7 @@ export function findWechatTurnReplies(
     if (entry.kind !== 'message' || entry.role !== 'user') continue
     const text = entry.text.trim()
     if (want && text === want) exactIndex = index
-    if (text.startsWith(WECHAT_USER_PREFIX)) prefixedIndex = index
+    if (wechatUserPrefix(text)) prefixedIndex = index
   }
   const userIndex = exactIndex >= 0 ? exactIndex : prefixedIndex
   if (userIndex < 0) return null
@@ -527,7 +550,7 @@ export function segmentAgentTurns(entries: readonly AgentReadEntry[], fromIndex:
       current = {
         userIndex: index,
         userText,
-        fromWechat: userText.startsWith(WECHAT_USER_PREFIX),
+        fromWechat: wechatUserPrefix(userText) !== undefined,
         replies: [],
         hasAssistantEntry: false
       }
@@ -598,6 +621,8 @@ export interface BridgeCoordinatorOptions {
   legacyValidateBaseUrl?: (value: string) => string
   /** Override for Orca's local bots directory (`~/.orca/bots`) when resolving mascot avatars. */
   botAvatarsDir?: string
+  /** Effective plugin UI language for the inbound WeChat wrapper (defaults to zh-CN). */
+  language?: UiLanguage
 }
 
 interface IncomingEvent {
@@ -717,6 +742,7 @@ export class BridgeCoordinator {
   private readonly legacyDirOption?: string
   private readonly legacyValidateBaseUrl?: (value: string) => string
   private readonly botAvatarsDir?: string
+  private language: UiLanguage
   private legacyImportAvailable = false
   private legacyBridgeRunning = false
   private importingLegacy = false
@@ -803,6 +829,7 @@ export class BridgeCoordinator {
     this.legacyDirOption = options.legacyDir
     this.legacyValidateBaseUrl = options.legacyValidateBaseUrl
     this.botAvatarsDir = options.botAvatarsDir
+    this.language = options.language === 'en' ? 'en' : 'zh-CN'
     this.dedup = new InboundDeduplicator({ now: this.now })
     this.ilink.setContextTokenListener((userId, token) => {
       void userId
@@ -812,6 +839,11 @@ export class BridgeCoordinator {
   }
 
   // --- observability -------------------------------------------------------
+
+  /** Updates the language used for future inbound WeChat wrappers. */
+  setLanguage(language: UiLanguage): void {
+    this.language = language === 'en' ? 'en' : 'zh-CN'
+  }
 
   private log(level: BridgeLogEntry['level'], message: string): void {
     const entry: BridgeLogEntry = { at: this.now(), level, message }
@@ -3010,7 +3042,10 @@ export class BridgeCoordinator {
       deliveredMedia = processed.files
       if (texts.length === 0 && deliveredMedia.length === 0) return
     }
-    const homeText = composeInboundText(texts, deliveredMedia, { outboxDir: this.store.outboxDir })
+    const homeText = composeInboundText(texts, deliveredMedia, {
+      outboxDir: this.store.outboxDir,
+      language: this.language
+    })
     const typing = this.startTyping(this.state.ownerUserId ?? '')
     const turn: ActiveTurn = {
       operationId: createOperationId(),

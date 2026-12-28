@@ -33,7 +33,7 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 ## 功能
 
 - **在微信里跟任意已打开的 Orca Bot 聊天。** 面板列出已有 Bot 和它们没关闭的聊天，用真实的 Orca 头像。点一下就能切换，也可以在微信里用 `/bot`、`/chat`。连接器不会新建 Bot 或聊天。
-- **桌面和手机共用一段对话。** 微信和 Orca 桌面用同一个聊天和上下文。
+- **桌面和手机共用一段对话。** 微信和 Orca 桌面用同一个聊天和上下文。从微信发出的消息会附带对应界面语言的简短标记和文件提示再交给 Bot。
 - **在手机上跟进桌面的任务。** 桌面聊天里新完成的回复可以同步到微信。旧历史不会回放，微信发起的对话也不会重复发。
 - **图片、文件、视频和语音双向传。** 你在微信里发的媒体会交给 Bot。Bot 在回复里写 `[WX_FILE:<绝对路径>]` 就能把文件发回给你。文件必须放在连接器的 `outbox` 目录（默认是 `%LOCALAPPDATA%\orca-wechat-bridge\outbox`），或者在 `attachmentDirs` 里加过白名单的目录。
 - **中英双语界面。** 默认跟随 Orca 界面语言，也可以在面板里用 `中文` / `EN` 切换。
@@ -118,7 +118,7 @@ Orca 直接加载 `.ts` / `.tsx` 源码，没有构建步骤。`.orca/` 下的�
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test .（14 个测试文件、184 个测试）
+npm test                # orca plugin test .（14 个测试文件、190 个测试）
 orca plugin check .     # 渲染全部面板场景
 orca plugin inspect . --json
 ```

@@ -6,7 +6,7 @@
 > `orca agent show|read|send|wait|models`）以及公开插件 Host API；桌面同步 / `/history` / `/status` 基于
 > `orca agent read` 返回的条目；`/compact` 只支持不带参数的 `/compact`；`/clear`、`/new`、`/reset`、`/stop` 已在 v1.4.9 移除，
 > `/model`（含 `/models`、`/m`）与 `/effort` 已在 v1.4.10 移除（清空上下文、停止正在运行的回合或修改模型 / 推理强度 / Agent 请到 Orca 桌面端或 Bot 设置操作，
-> 下文涉及这些命令的描述仅为历史记录）；`/status` 仍可显示 Agent 默认模型。
+> 下文涉及这些命令的描述仅为历史记录）；`/status` 仍可显示 Agent 默认模型。v1.4.11 起微信入站包装（`[微信·主人]` / `[WeChat owner]`、提示语、媒体标题与媒体类型）按插件有效界面语言（zh-CN / en）生成；轮次识别、镜像去重与 `/history` 清理同时兼容中英文标记。
 > 出站 `[WX_FILE:]` 附件改为只允许 `dataDir/outbox` 与 `attachmentDirs` 白名单目录（`realpath` 规范化与包含校验）；
 > 微信令牌优先存入 Orca 加密密钥（`secrets:own`）。**下文 §1–§12 中关于 RuntimeClient / 私有 RPC / `agentSession.*`
 > 的章节仅作为历史调研记录保留，不再代表当前实现或推荐做法。**

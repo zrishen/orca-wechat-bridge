@@ -13,11 +13,13 @@ import {
   SYNC_USAGE_TEXT,
   cleanUserHistoryText,
   composeInboundText,
+  findWechatTurnReplies,
   formatHistoryDigest,
   isNativeCommand,
   parseBotArgs,
   parseCommand,
   parseHistoryCount,
+  segmentAgentTurns,
   truncateHistoryMessage
 } from './coordinator'
 import type { BridgeCoordinatorOptions, BridgeLogEntry, BridgeSnapshotV2 } from './coordinator'
@@ -600,6 +602,40 @@ test('/history helpers parse counts, clean WeChat wrappers and format digests', 
   assert.equal(cleanUserHistoryText('[微信·主人]\n（来自微信；请直接回复正文）'), '')
   assert.equal(cleanUserHistoryText('桌面直接输入'), '桌面直接输入')
 
+  const enText = composeInboundText(['Hello'], [], { outboxDir: 'C:\\demo\\outbox', language: 'en' })
+  assert.equal(
+    enText,
+    [
+      '[WeChat owner] Hello',
+      '(From WeChat; reply directly with your answer. To send a local file or image, put it in the outbox folder C:\\demo\\outbox or a folder allowlisted in the plugin settings, then write [WX_FILE:<absolute path>] in your reply.)'
+    ].join('\n')
+  )
+  assert.equal(cleanUserHistoryText(enText), 'Hello')
+  const enMedia = composeInboundText(
+    ['看图'],
+    [
+      { kind: 'image', mime: 'image/png', path: 'C:\\demo\\a.png' },
+      { kind: 'video', mime: 'video/mp4', path: 'C:\\demo\\b.mp4' },
+      { kind: 'voice', mime: 'audio/silk', path: 'C:\\demo\\c.silk' },
+      { kind: 'file', mime: 'application/pdf', path: 'C:\\demo\\d.pdf' }
+    ],
+    { language: 'en' }
+  )
+  assert.ok(
+    enMedia.includes(
+      '\n\n[WeChat media attached]\n- image (image/png): `C:\\demo\\a.png`\n- video (video/mp4): `C:\\demo\\b.mp4`\n- voice (audio/silk): `C:\\demo\\c.silk`\n- file (application/pdf): `C:\\demo\\d.pdf`'
+    )
+  )
+  assert.equal(cleanUserHistoryText(enMedia), '看图')
+  assert.equal(cleanUserHistoryText('[WeChat owner]\n(From WeChat; reply directly with your answer)'), '')
+  // Old Chinese history stays recognizable after switching to English, and vice versa.
+  assert.equal(
+    cleanUserHistoryText(
+      composeInboundText(['旧中文'], [{ kind: 'image', mime: 'image/png', path: 'C:\\old.png' }])
+    ),
+    '旧中文'
+  )
+
   assert.equal(truncateHistoryMessage('短消息'), '短消息')
   const exact = '字'.repeat(800)
   assert.equal(truncateHistoryMessage(exact), exact)
@@ -615,6 +651,28 @@ test('/history helpers parse counts, clean WeChat wrappers and format digests', 
   assert.equal(
     formatHistoryDigest('Home', '管家', [{ role: 'assistant', text: '回答' }]),
     ['— Home · 最近 1 条 —', '【管家】回答'].join('\n')
+  )
+})
+
+test('turn detection recognizes both Chinese and English WeChat markers', () => {
+  const zhEntries: AgentReadEntry[] = [userEntry('[微信·主人] 问题'), assistantEntry('中文回答')]
+  const enEntries: AgentReadEntry[] = [
+    userEntry(composeInboundText(['question'], [], { language: 'en' })),
+    assistantEntry('English answer')
+  ]
+  assert.deepEqual(findWechatTurnReplies(zhEntries, 'something else'), [{ text: '中文回答', fileTags: [] }])
+  assert.deepEqual(findWechatTurnReplies(enEntries, 'something else'), [{ text: 'English answer', fileTags: [] }])
+  const mixed: AgentReadEntry[] = [
+    userEntry(composeInboundText(['旧问题'])),
+    assistantEntry('旧回答'),
+    userEntry(composeInboundText(['new question'], [], { language: 'en' })),
+    assistantEntry('new answer'),
+    userEntry('desktop question'),
+    assistantEntry('desktop answer')
+  ]
+  assert.deepEqual(
+    segmentAgentTurns(mixed, 0).map((segment) => segment.fromWechat),
+    [true, true, false]
   )
 })
 
@@ -645,6 +703,57 @@ test('a WeChat DM becomes a prefixed Home Chat message and delivers replies via 
     assert.equal(commandCalls(h, 'agent read').length >= 1, true)
     assert.ok(h.fake.calls.every((call) => call.env.ELECTRON_RUN_AS_NODE === undefined))
   })
+})
+
+test('English wrapper is used after setLanguage and switches back to Chinese', async () => {
+  await withHarness(async (h) => {
+    h.coordinator.setLanguage('en')
+    h.pushInbound('Hello from phone')
+    await waitFor(() => sendCalls(h)[0], { label: 'english wrapper send' })
+    const english = sentText(sendCalls(h)[0])
+    assert.match(english, /^\[WeChat owner\] Hello from phone\n\(From WeChat; /)
+    assert.ok(english.includes(`the outbox folder ${h.store.outboxDir}`))
+    assert.ok(english.includes('reply directly with your answer'))
+    assert.ok(english.includes('[WX_FILE:<absolute path>]'))
+    completeLatestTurn(h, ['English reply'])
+    await h.waitForReply('English reply')
+    await waitPendingCleared(h)
+
+    h.coordinator.setLanguage('zh-CN')
+    h.pushInbound('中文消息')
+    await waitFor(() => sendCalls(h)[1], { label: 'chinese wrapper send' })
+    assert.match(sentText(sendCalls(h)[1]), /^\[微信·主人\] 中文消息\n（来自微信；/)
+    completeLatestTurn(h, ['中文回复'])
+    await h.waitForReply('中文回复')
+    await waitPendingCleared(h)
+  })
+})
+
+test('English wrapper labels inbound media in English', async () => {
+  await withHarness(
+    async (h) => {
+      h.putCdnDownload('en-img-q', Buffer.from('png data'))
+      h.pushRaw({
+        from_user_id: OWNER,
+        to_user_id: ACCOUNT,
+        message_id: 'en-img-1',
+        msg_type: 1,
+        context_token: 'ctx-1',
+        item_list: [
+          { type: 1, text_item: { text: 'See this' } },
+          { type: 2, image_item: { media: { encrypt_query_param: 'en-img-q' } } }
+        ]
+      })
+      await waitFor(() => sendCalls(h)[0], { label: 'english media send' })
+      const text = sentText(sendCalls(h)[0])
+      assert.ok(text.startsWith('[WeChat owner] See this\n(From WeChat; '))
+      assert.ok(text.includes('\n\n[WeChat media attached]\n- image (image/jpeg): `'))
+      completeLatestTurn(h, ['Got it'])
+      await h.waitForReply('Got it')
+      await waitPendingCleared(h)
+    },
+    { coordinatorOptions: { language: 'en' } }
+  )
 })
 
 test('rapid text messages are debounced into a single Home Chat message', async () => {
@@ -1104,6 +1213,23 @@ test('mirror does not duplicate turns sent from WeChat', async () => {
   })
 })
 
+test('mirror treats English-wrapped WeChat turns as WeChat-originated', async () => {
+  await withMirrorHarness([], async (h) => {
+    await waitMirrorCursor(h, 0)
+    h.coordinator.setLanguage('en')
+    h.pushInbound('from phone')
+    await waitFor(() => sendCalls(h)[0], { label: 'english wechat send' })
+    completeLatestTurn(h, ['reply once'])
+    await h.waitForReply('reply once')
+    await waitPendingCleared(h)
+    await waitMirrorCursor(h, 2)
+    await delay(40)
+    const texts = h.sentTexts()
+    assert.ok(!texts.some((text) => text.includes('[WeChat owner]') || text.includes('【你】[WeChat owner]')))
+    assert.equal(texts.filter((text) => text === 'reply once').length, 1)
+  })
+})
+
 test('mirror skips empty/failed trailing segments and mirrors the next completed turn', async () => {
   await withMirrorHarness([], async (h) => {
     await waitMirrorCursor(h, 0)
@@ -1362,6 +1488,30 @@ test('/history filters non-message entries, strips WeChat wrappers, keeps order 
     const reads = commandCalls(h, 'agent read')
     assert.ok(reads.length >= 1)
     assert.equal(reads.some((call) => cliFlag(call, 'limit') === '100'), true)
+  })
+})
+
+test('/history cleans both Chinese and English WeChat wrappers in the same history', async () => {
+  await withHarness(async (h) => {
+    h.fake.setEntries(HOME_CHAT_ID, [
+      userEntry(composeInboundText(['中文问题'], [], { outboxDir: h.store.outboxDir })),
+      assistantEntry('中文回答'),
+      userEntry(composeInboundText(['English question'], [], { outboxDir: h.store.outboxDir, language: 'en' })),
+      assistantEntry('English answer')
+    ])
+    h.pushInbound('/history 4')
+    const digest = await h.waitForReply('最近 4 条')
+    assert.equal(
+      digest,
+      [
+        '— 主聊天 · 最近 4 条 —',
+        '【你】中文问题',
+        '【管家】中文回答',
+        '【你】English question',
+        '【管家】English answer'
+      ].join('\n')
+    )
+    assert.equal(sendCalls(h).length, 0)
   })
 })
 

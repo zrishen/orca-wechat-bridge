@@ -570,7 +570,13 @@ export function sanitizeCacheFileName(fileName: string): string {
 }
 
 /** Lookup-style message for inbound media item types, useful in diagnostics and tests. */
-export function mediaKindLabel(kind: MediaKind): string {
+export function mediaKindLabel(kind: MediaKind, language: 'zh-CN' | 'en' = 'zh-CN'): string {
+  if (language === 'en') {
+    if (kind === 'image') return 'image'
+    if (kind === 'video') return 'video'
+    if (kind === 'voice') return 'voice'
+    return 'file'
+  }
   if (kind === 'image') return '图片'
   if (kind === 'video') return '视频'
   if (kind === 'voice') return '语音'
