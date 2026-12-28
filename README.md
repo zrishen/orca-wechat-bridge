@@ -6,7 +6,7 @@ An unofficial third-party plugin for Orca. Not affiliated with or endorsed by Or
 
 Chat with Orca Bots from WeChat on your phone. Scan a QR code once, choose a Bot chat that is already open in Orca, and messages go both ways. Everything runs inside Orca: no Python, no scheduled task, no separate bridge app.
 
-![WeChat Bridge panel with a connected bridge and the Orca Bot chat list](docs/screenshot.png)
+![WeChat Bridge connects mobile WeChat chats with Orca desktop Bots bidirectionally for text, voice, and file sync](images/cover.jpg)
 
 ## Quick start
 
@@ -32,11 +32,15 @@ Coming from the older `orca-im-bridge`? Stop its scheduled task before signing i
 
 ## Features
 
+The right-sidebar panel displays the connection state, open Bot chats, language switch, and desktop sync toggle:
+
+![WeChat Bridge right-sidebar panel in English showing Connected status, the Bound chat list with Orca Bots, and the Sync desktop chat to WeChat toggle](docs/screenshot.png)
+
 - **Chat with any open Orca Bot chat.** The panel lists your existing Bots and their open chats, with real Orca avatars. Switch with a click, or with `/bot` and `/chat` in WeChat. The bridge never creates a Bot or a chat.
 - **One conversation across desktop and phone.** WeChat and Orca desktop share the same chat and context. Messages sent from WeChat reach the Bot with a short wrapper and file hint in the plugin's interface language.
 - **Follow desktop work from your phone.** New completed replies from the desktop chat can be mirrored to WeChat. Old history is not replayed, and replies to messages sent from WeChat are not duplicated.
 - **Photos, files, video, and voice.** Send media from WeChat to the Bot. The Bot can send files back by writing `[WX_FILE:<absolute path>]` in a reply. Files must be in the bridge's `outbox` folder (`%LOCALAPPDATA%\orca-wechat-bridge\outbox` by default) or a folder you allowlist in `attachmentDirs`.
-- **Chinese and English UI.** Follows Orca's interface language by default, with a `中文` / `EN` switch in the panel.
+- **Chinese and English UI.** Follows Orca's interface language by default, with a `ZH` / `EN` switch in the panel.
 - **Quiet and native-looking.** A right-sidebar panel that fits Orca's own Bot list, plus a compact status bar item. Notices only appear for real errors.
 - **Private by default.** Sign-in tokens stay in Orca's encrypted secret store or a private local file. The panel, status bar, and logs only show masked IDs.
 

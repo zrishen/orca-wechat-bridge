@@ -2,8 +2,12 @@
   "manifestVersion": 2,
   "id": "wechat-panel",
   "name": "WeChat Bridge",
-  "version": "1.4.12",
-  "description": "Unofficial plugin for Orca: chat with your Bots from WeChat on your phone. Scan a QR code to sign in, sync desktop replies, and send files and voice messages in both directions. Not affiliated with Orca or Tencent.",
+  "version": "1.4.13",
+  "description": "Unofficial plugin for Orca: chat with your Bots from WeChat (Weixin, 微信) on your phone. Scan a QR code to sign in, sync desktop replies, and send files and voice messages in both directions. Not affiliated with Orca or Tencent.",
+  "cover": {
+    "path": "images/cover.jpg",
+    "alt": "Mobile WeChat chat UI linked bidirectionally with an Orca desktop Bot chat window for text, voice, and file sync"
+  },
   "author": {
     "name": "zrishen",
     "url": "https://github.com/zrishen"

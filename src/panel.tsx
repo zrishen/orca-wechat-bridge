@@ -427,19 +427,21 @@ function Header({
             {t.langEn}
           </Button>
         </Box>
-        {refreshing ? (
-          <Spinner label={t.loading} labelHidden />
-        ) : (
-          <IconButton
-            icon="refresh"
-            label={t.refreshLabel}
-            tooltip={t.refreshTooltip}
-            size="sm"
-            variant="ghost"
-            disabled={busy !== null || revalidating}
-            onPress={() => void refreshAll()}
-          />
-        )}
+        <Box width={28} height={28} align="center" justify="center" shrink={false}>
+          {refreshing ? (
+            <Spinner label={t.loading} labelHidden />
+          ) : (
+            <IconButton
+              icon="refresh"
+              label={t.refreshLabel}
+              tooltip={t.refreshTooltip}
+              size="sm"
+              variant="ghost"
+              disabled={busy !== null || revalidating}
+              onPress={() => void refreshAll()}
+            />
+          )}
+        </Box>
       </Row>
     </Row>
   )
