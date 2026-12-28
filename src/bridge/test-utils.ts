@@ -225,10 +225,6 @@ export interface FakeCliHooks {
     fake: FakeOrcaCli
   ) => FakeCliResult | undefined | Promise<FakeCliResult | undefined>
   models?: (agent: string, fake: FakeOrcaCli) => FakeCliResult | undefined | Promise<FakeCliResult | undefined>
-  botSet?: (
-    params: { bot: string; model?: string; effort?: string },
-    fake: FakeOrcaCli
-  ) => FakeCliResult | undefined | Promise<FakeCliResult | undefined>
 }
 
 export interface AgentPlaceFixture {
@@ -271,7 +267,6 @@ export class FakeOrcaCli {
   nativeSidByChat = new Map<string, string>()
   showPlaces: AgentPlaceFixture[] | null = null
   modelCatalog = new Map<string, ModelOption[]>()
-  botDefaults = new Map<string, { model?: string; effort?: string }>()
   calls: CliCall[] = []
   openChatError?: string
   hooks: FakeCliHooks = {}
@@ -469,38 +464,6 @@ export class FakeOrcaCli {
           this.bots.find((entry) => String(entry.name) === botArg)
         const botId = String(bot?.id ?? botArg)
         return this.okEnvelope({ ...(bot ? { bot: String(bot.name) } : {}), chats: this.chats.get(botId) ?? [] })
-      })
-    }
-    if (argv[0] === 'bot' && argv[1] === 'set') {
-      const botArg = this.flag(argv, 'bot') ?? ''
-      const model = this.flag(argv, 'model')
-      const effort = this.flag(argv, 'effort')
-      const custom = await this.hooks.botSet?.(
-        { bot: botArg, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) },
-        this
-      )
-      return this.toExecResult(custom, () => {
-        const bot =
-          this.bots.find((entry) => String(entry.name) === botArg) ??
-          this.bots.find((entry) => entry.id === botArg)
-        if (!bot) return this.errorEnvelope('bot_not_found', `bot not found: ${botArg}`)
-        const name = String(bot.name)
-        const previous = this.botDefaults.get(name) ?? {}
-        const next = {
-          ...previous,
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {})
-        }
-        this.botDefaults.set(name, next)
-        return this.okEnvelope({
-          bot: {
-            id: bot.id,
-            name: bot.name,
-            agent: bot.agent,
-            ...(next.model !== undefined ? { launch: { model: next.model, ...(next.effort ? { options: { effort: next.effort } } : {}) } } : {}),
-            ...(next.model === undefined && next.effort ? { launch: { options: { effort: next.effort } } } : {})
-          }
-        })
       })
     }
     if (argv[0] === 'agent' && argv[1] === 'show') {

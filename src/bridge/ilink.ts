@@ -517,7 +517,7 @@ export function extractInboundText(items: Record<string, unknown>[]): string {
 
 export const QUOTE_HEADER = '[微信引用，仅作上下文]'
 export const MAX_QUOTE_DEPTH = 5
-const SWITCH_COMMAND_RE = /^\s*\/(?:m|models?|new|reset|b|bot)(?:\s|$)/i
+const SWITCH_COMMAND_RE = /^\s*\/(?:b|bot)(?:\s|$)/i
 const COMMAND_TEXT_RE = /^\/[a-zA-Z][a-zA-Z0-9_-]*(?:\s|$)/
 
 export type QuoteLookup = (ids: string[]) => string | undefined

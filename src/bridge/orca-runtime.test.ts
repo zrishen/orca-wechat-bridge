@@ -231,11 +231,6 @@ test('OrcaRuntime invokes only public CLI commands and normalizes their JSON res
     if (argv[0] === 'bot' && argv[1] === 'chats') {
       return okEnvelope({ chats: [{ id: 'chat-1', title: 'Home', home: true, closed: false }] })
     }
-    if (argv[0] === 'bot' && argv[1] === 'set') {
-      return okEnvelope({
-        bot: { id: 'b1', name: '管家', launch: { model: 'model-b', options: { effort: 'max' } } }
-      })
-    }
     if (argv[0] === 'agent' && argv[1] === 'show') {
       return okEnvelope({
         orcaSessionId: 'orca_session_id:chat-1',
@@ -285,7 +280,6 @@ test('OrcaRuntime invokes only public CLI commands and normalizes their JSON res
   assert.equal(waited.status, 'done')
   const models = await runtime.getAgentModels('claude')
   assert.equal(models.models[0].id, 'm1')
-  await runtime.setBotDefaults({ bot: '管家', model: 'model-b', effort: 'max' })
 
   assert.deepEqual(calls[0].args, ['bot', 'list', '--json'])
   assert.deepEqual(calls[1].args, ['bot', 'chats', '--bot=b1', '--all', '--json'])
@@ -310,7 +304,6 @@ test('OrcaRuntime invokes only public CLI commands and normalizes their JSON res
   assert.equal(calls[6].args[2], 'req-9')
   assert.equal(calls[6].args[3], '--timeout=30')
   assert.deepEqual(calls[7].args, ['agent', 'models', '--agent=claude', '--json'])
-  assert.deepEqual(calls[8].args, ['bot', 'set', '--bot=管家', '--model=model-b', '--effort=max', '--json'])
   assert.equal(calls[0].command, 'orca')
   assert.equal(calls[0].options.env.ELECTRON_RUN_AS_NODE, undefined)
   assert.equal(calls[0].options.env.PATH, '/bin')

@@ -1196,6 +1196,11 @@ test('quoted messages wrap the original text with [微信引用，仅作上下�
     { type: 1, text_item: { text: 'hi' }, ref_msg: { title: '/bot 2', message_item: { type: 1, text_item: { text: '/bot 2' } } } }
   ])
   assert.deepEqual(switchQuote, ['> 引用原文不可用'])
+  // Removed commands are ordinary text again, so quoted /model is kept as context.
+  const removedCommandQuote = extractQuoteLines([
+    { type: 1, text_item: { text: 'hi' }, ref_msg: { title: '/model 2', message_item: { type: 1, text_item: { text: '/model 2' } } } }
+  ])
+  assert.deepEqual(removedCommandQuote, ['> 原文：/model 2'])
   const commandWithQuote = parseInboundMessage(
     dmMessage({
       item_list: [

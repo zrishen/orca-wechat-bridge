@@ -103,7 +103,7 @@ export interface BridgeActivityView {
   awaitingUser: boolean
 }
 
-export type BridgeBusyAction = 'login' | 'setModel' | 'compact' | 'clear' | null
+export type BridgeBusyAction = 'login' | 'compact' | null
 
 export interface BridgeMirrorView {
   enabled: boolean

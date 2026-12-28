@@ -2,10 +2,11 @@
 
 > **v1.4.7 重要变更（优先于下文所有历史设计）：** 为满足 plugin review issue #1，连接器已**完全移除**
 > 对 Orca 内部 `RuntimeClient`、`app.asar` / `app.asar.unpacked` 与私有 RPC（`agentSession.*`、`bots.*` 等）的
-> 导入和调用。现在所有 Orca 交互只通过公开接口：`execFile` 调用公开 `orca` CLI（`orca bot list|chats|chats open|set`、
+> 导入和调用。现在所有 Orca 交互只通过公开接口：`execFile` 调用公开 `orca` CLI（`orca bot list|chats|chats open`、
 > `orca agent show|read|send|wait|models`）以及公开插件 Host API；桌面同步 / `/history` / `/status` 基于
-> `orca agent read` 返回的条目；`/compact` 只支持不带参数的 `/compact`；`/clear`、`/new`、`/reset`、`/stop` 已在 v1.4.9 移除
-> （清空上下文或停止正在运行的回合请到 Orca 桌面端操作，下文涉及这些命令的描述仅为历史记录）；`/model` 与 `/effort` 通过 `orca bot set` 修改 Bot 默认值。
+> `orca agent read` 返回的条目；`/compact` 只支持不带参数的 `/compact`；`/clear`、`/new`、`/reset`、`/stop` 已在 v1.4.9 移除，
+> `/model`（含 `/models`、`/m`）与 `/effort` 已在 v1.4.10 移除（清空上下文、停止正在运行的回合或修改模型 / 推理强度 / Agent 请到 Orca 桌面端或 Bot 设置操作，
+> 下文涉及这些命令的描述仅为历史记录）；`/status` 仍可显示 Agent 默认模型。
 > 出站 `[WX_FILE:]` 附件改为只允许 `dataDir/outbox` 与 `attachmentDirs` 白名单目录（`realpath` 规范化与包含校验）；
 > 微信令牌优先存入 Orca 加密密钥（`secrets:own`）。**下文 §1–§12 中关于 RuntimeClient / 私有 RPC / `agentSession.*`
 > 的章节仅作为历史调研记录保留，不再代表当前实现或推荐做法。**

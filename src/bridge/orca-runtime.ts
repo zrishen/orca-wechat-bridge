@@ -1,5 +1,5 @@
 // Public Orca CLI wrapper. Every Orca interaction goes through documented `orca` CLI commands
-// (`orca bot list|chats|chats open|set`, `orca agent show|read|send|wait|models`) via execFile.
+// (`orca bot list|chats|chats open`, `orca agent show|read|send|wait|models`) via execFile.
 // It never imports Orca's internal RuntimeClient, reads app.asar files or calls private RPCs.
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -417,17 +417,6 @@ export type AgentWaitResult =
   | { status: 'fenced'; requestId: string; orcaSessionId?: string; reason: string }
   | { status: 'refused'; requestId: string; orcaSessionId?: string; reason: string; message?: string }
 
-export interface BotSetDefaultsParams {
-  bot: string
-  model?: string
-  effort?: string
-}
-
-export interface BotSetDefaultsResult {
-  bot: Record<string, unknown>
-  raw: Record<string, unknown>
-}
-
 function normalizeLocalBot(value: unknown): LocalBot | null {
   const record = asRecord(value)
   if (typeof record.id !== 'string' || !record.id) return null
@@ -732,7 +721,6 @@ export interface OrcaRuntimeApi {
   sendMessage(params: SendMessageParams): Promise<AgentSendAccepted>
   waitForSend(params: WaitForSendParams): Promise<AgentWaitResult>
   getAgentModels(agent: string): Promise<AgentModelsResult>
-  setBotDefaults(params: BotSetDefaultsParams): Promise<BotSetDefaultsResult>
 }
 
 export class OrcaRuntime implements OrcaRuntimeApi {
@@ -893,14 +881,5 @@ export class OrcaRuntime implements OrcaRuntimeApi {
       { timeoutMs: AGENT_MODELS_TIMEOUT_MS }
     )
     return normalizeAgentModels(payload)
-  }
-
-  async setBotDefaults(params: BotSetDefaultsParams): Promise<BotSetDefaultsResult> {
-    const args = ['bot', 'set', `--bot=${params.bot}`]
-    if (params.model !== undefined) args.push(`--model=${params.model}`)
-    if (params.effort !== undefined) args.push(`--effort=${params.effort}`)
-    args.push('--json')
-    const payload = await this.callJson('orca bot set', args)
-    return { bot: asRecord(payload.bot), raw: payload }
   }
 }

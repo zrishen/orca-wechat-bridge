@@ -49,7 +49,6 @@ import type {
   AgentWaitResult,
   BotChat,
   LocalBot,
-  ModelOption,
   OrcaRuntimeApi
 } from './orca-runtime'
 import {
@@ -141,7 +140,7 @@ export interface BridgeActivityView {
   awaitingUser: boolean
 }
 
-export type BridgeBusyAction = 'login' | 'setModel' | 'compact' | 'clear' | null
+export type BridgeBusyAction = 'login' | 'compact' | null
 
 export interface BridgeSnapshotV2 {
   fetchedAt: number
@@ -190,10 +189,6 @@ export const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
   'b',
   'chat',
   'chats',
-  'model',
-  'models',
-  'm',
-  'effort',
   'status',
   'help',
   'start',
@@ -230,13 +225,6 @@ export function parseBotArgs(args: string): { token: string; remainder: string }
   const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed)
   if (!match) return { token: trimmed, remainder: '' }
   return { token: match[1], remainder: (match[2] ?? '').trim() }
-}
-
-export function parseModelArgs(args: string): { token: string; effort?: string } {
-  const trimmed = (args ?? '').trim()
-  if (!trimmed) return { token: '' }
-  const parts = trimmed.split(/\s+/)
-  return { token: parts[0], ...(parts.length > 1 ? { effort: parts.slice(1).join(' ') } : {}) }
 }
 
 export function wxFileHint(outboxDir?: string): string {
@@ -277,10 +265,7 @@ export const HELP_TEXT = [
   '/bot <序号|名称> [首句] — 切换绑定到该 Bot 的主聊天（可带首句立即发送）',
   '/chat — 查看当前 Bot 下所有未关闭的聊天（别名：/chats）',
   '/chat <序号|名称|home> [首句] — 切换到指定聊天（可带首句立即发送）',
-  '/model — 查看当前 Bot 的 Agent 可用模型列表',
-  '/model <序号|id> [effort] — 设置该 Bot 的默认模型（可选默认推理强度）；对后续聊天及使用默认设置的聊天下一轮生效，不改变单个聊天的独立设置',
-  '/effort <low|medium|high|xhigh|max> — 设置该 Bot 的默认推理强度（可用级别以 /model 显示为准）',
-  '/status — 查看连接、当前 Bot / 聊天、Bot 默认模型和运行状态',
+  '/status — 查看连接、当前 Bot / 聊天、默认模型和运行状态',
   '/compact — 压缩当前聊天的上下文（仅支持不带参数；带说明请到 Orca 桌面端使用）',
   '/history [N] — 查看当前聊天最近 N 条文字对话（默认 10，最多 30）',
   '/sync — 查看当前聊天同步到微信的开关状态',
@@ -381,12 +366,6 @@ function formatByteLimit(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`
   if (bytes >= 1024) return `${Number((bytes / 1024).toFixed(1))} KB`
   return `${bytes} B`
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {}
 }
 
 function basenameOfPath(filePath: string): string {
@@ -765,8 +744,6 @@ export class BridgeCoordinator {
   private selectedBotAgent = ''
   private homeChatView?: BridgeHomeChatView
   private modelView?: BridgeModelView
-  private agentModels?: ModelOption[]
-  private botDefaultChoice?: { botId: string; modelId?: string; effort?: string }
   private activity?: BridgeActivityView
   private lastActivityKey = ''
   private busyAction: BridgeBusyAction = null
@@ -786,7 +763,6 @@ export class BridgeCoordinator {
   private commandChain: Promise<void> = Promise.resolve()
   private lastBotMenu?: { shownAt: number; ids: string[] }
   private lastChatMenu?: { botId: string; shownAt: number; ids: string[] }
-  private lastModelMenu?: { shownAt: number; ids: string[] }
 
   private logs: BridgeLogEntry[] = []
   private stateSaveChain: Promise<void> = Promise.resolve()
@@ -1222,7 +1198,6 @@ export class BridgeCoordinator {
       this.avatarAssetsByBot.clear()
       this.homeChatView = undefined
       this.modelView = undefined
-      this.agentModels = undefined
       this.selectedBotAgent = ''
       return
     }
@@ -1283,52 +1258,29 @@ export class BridgeCoordinator {
 
   private async refreshModelInfo(bot: LocalBot): Promise<void> {
     if (!bot.agent) {
-      this.agentModels = undefined
       this.modelView = undefined
       return
     }
     try {
       const catalog = await this.runtime.getAgentModels(bot.agent)
-      this.agentModels = catalog.models
-      if (this.botDefaultChoice?.botId === bot.id) {
-        this.applyModelViewFromChoice(bot.id, false)
-      } else {
-        this.botDefaultChoice = undefined
-        this.modelView = undefined
-      }
+      const preferred = catalog.models.find((model) => model.isDefault) ?? catalog.models[0]
+      this.modelView = preferred
+        ? {
+            id: preferred.id,
+            label: preferred.label,
+            ...(preferred.defaultEffort ? { effort: preferred.defaultEffort } : {}),
+            models: catalog.models.map((model) => ({
+              id: model.id,
+              label: model.label,
+              efforts: model.efforts.map((item) => item.value),
+              ...(model.defaultEffort ? { defaultEffort: model.defaultEffort } : {})
+            }))
+          }
+        : undefined
     } catch (error) {
       this.log('warn', `agent models read failed: ${formatRuntimeError(error)}`)
-      this.agentModels = undefined
       this.modelView = undefined
     }
-  }
-
-  private modelViewFrom(models: ModelOption[], modelId?: string, effort?: string): BridgeModelView | undefined {
-    if (!modelId) return undefined
-    const row = models.find((model) => model.id === modelId)
-    return {
-      id: modelId,
-      label: row?.label ?? modelId,
-      ...(effort ? { effort } : {}),
-      models: models.map((model) => ({
-        id: model.id,
-        label: model.label,
-        efforts: model.efforts.map((item) => item.value),
-        ...(model.defaultEffort ? { defaultEffort: model.defaultEffort } : {})
-      }))
-    }
-  }
-
-  private applyModelViewFromChoice(botId: string, emit: boolean = true): void {
-    if (this.botDefaultChoice?.botId !== botId || !this.agentModels) return
-    const next = this.modelViewFrom(
-      this.agentModels,
-      this.botDefaultChoice.modelId,
-      this.botDefaultChoice.effort
-    )
-    const changed = JSON.stringify(next) !== JSON.stringify(this.modelView)
-    this.modelView = next
-    if (emit && changed) this.emitSnapshot()
   }
 
   private async resolveBotChat(
@@ -2061,8 +2013,6 @@ export class BridgeCoordinator {
       if (name === 'help' || name === 'start') await this.sendReply(HELP_TEXT)
       else if (name === 'bot' || name === 'b') await this.handleBotCommand(command.args)
       else if (name === 'chat' || name === 'chats') await this.handleChatCommand(command.args)
-      else if (name === 'model' || name === 'models' || name === 'm') await this.handleModelCommand(command.args)
-      else if (name === 'effort') await this.handleEffortCommand(command.args)
       else if (name === 'status') await this.handleStatusCommand()
       else if (name === 'compact') await this.handleCompactCommand(command.args)
       else if (name === 'history' || name === 'hist') await this.handleHistoryCommand(command.args)
@@ -2297,7 +2247,6 @@ export class BridgeCoordinator {
       home: resolved.chat.home
     }
     this.homeChatView = resolved.view
-    this.lastModelMenu = undefined
     if (previousBotId !== bot.id) this.lastChatMenu = undefined
     this.resetMirrorBaseline({ clearDedupe: changed })
     this.ensureMirrorState().scope = {
@@ -2348,7 +2297,6 @@ export class BridgeCoordinator {
       home: true
     }
     this.homeChatView = resolved.view
-    this.lastModelMenu = undefined
     if (previousBotId !== bot.id) this.lastChatMenu = undefined
     this.resetMirrorBaseline({ clearDedupe: changed })
     this.ensureMirrorState().scope = {
@@ -2364,212 +2312,6 @@ export class BridgeCoordinator {
       ok: true,
       kind: 'select-bot-ok',
       message: `已切换到 ${bot.name} / 主聊天（${bot.agent || '未知 agent'}）${changed ? '' : '（未变化）'}`
-    }
-  }
-
-  private resolveModelToken(models: ModelOption[], token: string): ModelOption | undefined {
-    const raw = token.trim()
-    if (!raw) return undefined
-    if (/^\d+$/.test(raw)) {
-      const menu = this.lastModelMenu
-      if (!menu || this.now() - menu.shownAt > this.menuTtlMs) return undefined
-      const id = menu.ids[Number(raw) - 1]
-      return id ? models.find((model) => model.id === id) : undefined
-    }
-    const exactId = models.find((model) => model.id === raw)
-    if (exactId) return exactId
-    const lower = raw.toLowerCase()
-    const byLabel = models.find((model) => model.label.toLowerCase() === lower)
-    if (byLabel) return byLabel
-    const prefix = models.filter((model) => model.id.toLowerCase().startsWith(lower))
-    if (prefix.length === 1) return prefix[0]
-    const labelPrefix = models.filter((model) => model.label.toLowerCase().startsWith(lower))
-    if (labelPrefix.length === 1) return labelPrefix[0]
-    return undefined
-  }
-
-  private async loadSelectedBot(): Promise<LocalBot> {
-    const selected = this.state.selectedBot
-    if (!selected) throw new BridgeUserError('no_bot', '还没有选择 Bot。请先发送 /bot 选择本机已有 Bot。')
-    const bots = await this.loadLocalBotsOrThrow()
-    const bot = bots.find((candidate) => candidate.id === selected.id)
-    if (!bot) throw new BridgeUserError('bot_missing', '所选 Bot 不在本机或已被移除，请发送 /bot 重新选择（不会自动切换）。')
-    this.selectedBotAgent = bot.agent
-    return bot
-  }
-
-  private async loadAgentModels(bot: LocalBot): Promise<ModelOption[]> {
-    if (!bot.agent) throw new BridgeUserError('no_agent', '当前 Bot 未配置 Agent，无法读取模型列表。')
-    const catalog = await this.runtime.getAgentModels(bot.agent)
-    this.agentModels = catalog.models
-    return catalog.models
-  }
-
-  private modelDefaultNote(): string {
-    return '只修改 Bot 默认值：对后续新聊天及使用默认设置的聊天下一轮生效，不会改动单独设置过模型/推理强度的聊天。'
-  }
-
-  private async handleModelCommand(args: string): Promise<void> {
-    const trimmed = args.trim()
-    try {
-      const bot = await this.loadSelectedBot()
-      const models = await this.loadAgentModels(bot)
-      if (models.length === 0) {
-        await this.sendReply('当前 Bot 的 Agent 没有可切换的模型列表。')
-        return
-      }
-      if (!trimmed) {
-        this.lastModelMenu = { shownAt: this.now(), ids: models.map((model) => model.id) }
-        const lines = [`Bot「${bot.name}」可用模型（设置的是 Bot 默认值）：`]
-        models.forEach((model, index) => {
-          const efforts = model.efforts.map((item) => item.value).join(', ')
-          const tags: string[] = []
-          if (model.isDefault) tags.push('Agent 默认')
-          if (this.botDefaultChoice?.botId === bot.id && this.botDefaultChoice.modelId === model.id) {
-            tags.push('本插件最近设置')
-          }
-          lines.push(
-            `${index + 1}. ${model.label}（${model.id}）${tags.length > 0 ? ` · ${tags.join(' · ')}` : ''}${efforts ? ` · effort: ${efforts}` : ''}`
-          )
-        })
-        lines.push(`发送 /model <序号|id> [effort] 设置 Bot 默认模型；${this.modelDefaultNote()}`)
-        lines.push('发送 /effort <级别> 设置 Bot 默认推理强度。')
-        await this.sendReply(lines.join('\n'))
-        return
-      }
-      if (this.isBusyForControl()) {
-        await this.sendReply('还有微信消息正在处理或排队，请等当前回复或任务结束后再设置 Bot 默认模型。')
-        return
-      }
-      const { token, effort } = parseModelArgs(trimmed)
-      const model = this.resolveModelToken(models, token)
-      if (!model) {
-        await this.sendReply(`未找到模型「${token}」。发送 /model 查看模型列表。`)
-        return
-      }
-      const validEfforts = model.efforts.map((item) => item.value)
-      if (effort !== undefined && !validEfforts.includes(effort)) {
-        await this.sendReply(
-          `模型 ${model.label} 不支持 effort「${effort}」${validEfforts.length > 0 ? `。可选：${validEfforts.join(', ')}` : '。'}`
-        )
-        return
-      }
-      this.busyAction = 'setModel'
-      this.emitSnapshot()
-      try {
-        const result = await this.runtime.setBotDefaults({
-          bot: bot.name,
-          model: model.id,
-          ...(effort !== undefined ? { effort } : {})
-        })
-        const launch = asRecord(result.bot.launch)
-        const appliedModel = typeof launch.model === 'string' && launch.model ? launch.model : model.id
-        const launchOptions = asRecord(launch.options)
-        const returnedEffort =
-          typeof launchOptions.effort === 'string' && launchOptions.effort ? launchOptions.effort : undefined
-        const appliedEffort =
-          effort !== undefined
-            ? effort
-            : returnedEffort && validEfforts.includes(returnedEffort)
-              ? returnedEffort
-              : undefined
-        this.botDefaultChoice = {
-          botId: bot.id,
-          modelId: appliedModel,
-          ...(appliedEffort ? { effort: appliedEffort } : {})
-        }
-        this.applyModelViewFromChoice(bot.id, false)
-        this.emitSnapshot()
-        if (appliedModel !== model.id) {
-          await this.sendReply(
-            `已提交设置，但 Orca 返回的 Bot 默认模型为 ${appliedModel}（请求 ${model.id}），请稍后发 /status 或 /model 确认。`
-          )
-          return
-        }
-        await this.sendReply(
-          `已设置 Bot「${bot.name}」的默认模型为 ${model.label}（${appliedModel}）${appliedEffort ? ` · 默认 effort ${appliedEffort}` : ''}。${this.modelDefaultNote()}`
-        )
-      } catch (error) {
-        await this.sendReply(`设置 Bot 默认模型失败：${formatRuntimeError(error)}`)
-      } finally {
-        this.busyAction = null
-        this.emitSnapshot()
-      }
-    } catch (error) {
-      if (error instanceof BridgeUserError) await this.sendReply(error.message)
-      else await this.sendReply(`设置 Bot 默认模型失败：${formatRuntimeError(error)}`)
-    }
-  }
-
-  private async handleEffortCommand(args: string): Promise<void> {
-    const parts = args.trim().split(/\s+/).filter((part) => part.length > 0)
-    const level = parts[0] ?? ''
-    try {
-      const bot = await this.loadSelectedBot()
-      const models = await this.loadAgentModels(bot)
-      const preferred =
-        this.botDefaultChoice?.botId === bot.id
-          ? models.find((model) => model.id === this.botDefaultChoice?.modelId)
-          : undefined
-      const model = preferred ?? models.find((candidate) => candidate.isDefault) ?? models[0]
-      if (!model) {
-        await this.sendReply('当前 Bot 的 Agent 没有可用模型，无法设置默认推理强度。')
-        return
-      }
-      const valid = model.efforts.map((item) => item.value)
-      if (!level) {
-        await this.sendReply(
-          `用法：/effort <级别>。当前参考模型 ${model.label} 支持：${valid.length > 0 ? valid.join(', ') : '无 effort 选项'}。设置的是 Bot 默认推理强度；${this.modelDefaultNote()}`
-        )
-        return
-      }
-      if (parts.length > 1) {
-        await this.sendReply('用法：/effort <级别>（只能给一个级别）。')
-        return
-      }
-      if (!valid.includes(level)) {
-        await this.sendReply(
-          `模型 ${model.label} 不支持 effort「${level}」${valid.length > 0 ? `。可选：${valid.join(', ')}` : '。'}`
-        )
-        return
-      }
-      if (this.isBusyForControl()) {
-        await this.sendReply('还有微信消息正在处理或排队，请等当前回复或任务结束后再调整 Bot 默认推理强度。')
-        return
-      }
-      this.busyAction = 'setModel'
-      this.emitSnapshot()
-      try {
-        const result = await this.runtime.setBotDefaults({ bot: bot.name, effort: level })
-        const launch = asRecord(result.bot.launch)
-        const launchOptions = asRecord(launch.options)
-        const appliedEffort =
-          typeof launchOptions.effort === 'string' && launchOptions.effort ? launchOptions.effort : level
-        const appliedModel =
-          typeof launch.model === 'string' && launch.model
-            ? launch.model
-            : this.botDefaultChoice?.botId === bot.id
-              ? this.botDefaultChoice.modelId
-              : model.id
-        this.botDefaultChoice = {
-          botId: bot.id,
-          ...(appliedModel ? { modelId: appliedModel } : {}),
-          effort: appliedEffort
-        }
-        this.applyModelViewFromChoice(bot.id, false)
-        this.emitSnapshot()
-        await this.sendReply(
-          `已设置 Bot「${bot.name}」的默认推理强度为 ${appliedEffort}${appliedModel ? `（模型 ${appliedModel}）` : ''}。${this.modelDefaultNote()}`
-        )
-      } catch (error) {
-        await this.sendReply(`设置 Bot 默认推理强度失败：${formatRuntimeError(error)}`)
-      } finally {
-        this.busyAction = null
-        this.emitSnapshot()
-      }
-    } catch (error) {
-      if (error instanceof BridgeUserError) await this.sendReply(error.message)
-      else await this.sendReply(`设置 Bot 默认推理强度失败：${formatRuntimeError(error)}`)
     }
   }
 
@@ -2630,7 +2372,7 @@ export class BridgeCoordinator {
     }
     if (this.modelView) {
       lines.push(
-        `- Bot 默认模型（本插件最近设置）：${this.modelView.label}（${this.modelView.id}）${this.modelView.effort ? ` · effort ${this.modelView.effort}` : ''}（只改 Bot 默认，对后续聊天及使用默认设置的聊天生效）`
+        `- 默认模型（Agent 默认）：${this.modelView.label}（${this.modelView.id}）${this.modelView.effort ? ` · effort ${this.modelView.effort}` : ''}`
       )
     }
     const statusChatId = freshCtx?.chat.id ?? this.state.homeChat?.chatId

@@ -33,7 +33,7 @@ Coming from the older `orca-im-bridge`? Stop its scheduled task before signing i
 ## Features
 
 - **Chat with any open Orca Bot chat.** The panel lists your existing Bots and their open chats, with real Orca avatars. Switch with a click, or with `/bot` and `/chat` in WeChat. The bridge never creates a Bot or a chat.
-- **One conversation across desktop and phone.** WeChat and Orca desktop share the same chat and context. From WeChat, `/model` and `/effort` change the Bot's default model and reasoning effort for future chats.
+- **One conversation across desktop and phone.** WeChat and Orca desktop share the same chat and context.
 - **Follow desktop work from your phone.** New completed replies from the desktop chat can be mirrored to WeChat. Old history is not replayed, and replies to messages sent from WeChat are not duplicated.
 - **Photos, files, video, and voice.** Send media from WeChat to the Bot. The Bot can send files back by writing `[WX_FILE:<absolute path>]` in a reply. Files must be in the bridge's `outbox` folder (`%LOCALAPPDATA%\orca-wechat-bridge\outbox` by default) or a folder you allowlist in `attachmentDirs`.
 - **Chinese and English UI.** Follows Orca's interface language by default, with a `中文` / `EN` switch in the panel.
@@ -47,24 +47,18 @@ Any message that isn't a command goes straight to the selected chat. Send comman
 | Command | What it does |
 | --- | --- |
 | `/help` (or `/start`) | Show this list. |
-| `/status` | Show connection, current Bot and chat, Bot default model/effort, and running state. |
+| `/status` | Show connection, current Bot and chat, default model, and running state. |
 | **Switch chats** | |
 | `/bot` (or `/b`) | List your Orca Bots, their current chat, and how many chats are open. |
 | `/bot <number\|name> [message]` | Switch to that Bot's Home chat, optionally sending a message right away (for example `/bot 2 hello`). |
 | `/chat` (or `/chats`) | List every open chat under the current Bot. |
 | `/chat <number\|title\|home> [message]` | Switch to an open chat, optionally sending a message right away. |
-| **Model and effort** | |
-| `/model` (or `/m`) | List the models available for the current Bot's Agent. |
-| `/model <number\|id> [effort]` | Set the Bot's default model and optional default effort. Applies to future chats and chats using defaults, not a chat's own settings. |
-| `/effort <low\|medium\|high\|xhigh\|max>` | Set the Bot's default reasoning effort. |
 | **Sync and history** | |
 | `/sync` | Show whether desktop-to-WeChat sync is on for the current chat. |
 | `/sync on` / `/sync off` | Turn desktop-to-WeChat sync on or off. |
 | `/history [N]` | Show the latest `N` text messages from the current chat (default `10`, max `30`). Read-only. |
 | **Context** | |
 | `/compact` | Compact the current chat's context. Only works without arguments; use Orca desktop for custom instructions. |
-
-`/model` and `/effort` only change the Bot's default model and effort: Orca's public CLI (`orca bot set`) only exposes Bot-level defaults for future chats and chats using defaults, and there is no public per-chat command for this. To change one chat's own settings, use Orca desktop.
 
 Only direct messages from the signed-in owner are accepted; group messages and other senders are ignored.
 
@@ -82,6 +76,7 @@ Open **Settings → Plugins → WeChat Bridge Panel (Unofficial Third-Party)**:
 
 - **Unofficial and fragile by nature.** This relies on the undocumented WeChat ClawBot / iLink bot channel, so WeChat can change things at any time. Sign-in, messaging, or media may need updates.
 - **Public API limits.** `/compact` only works without arguments, and the bridge never creates chats. Use Orca desktop to clear context or stop a running turn.
+- **Model, effort, and agent settings.** Change a model, reasoning effort, or Agent in Orca desktop or in the Bot's settings in Orca. The bridge does not change them from WeChat.
 - **Sync sends final text only.** While you are signed in and have selected a chat, new completed replies from the desktop are mirrored to WeChat. Reasoning, tool calls, errors, and failed or cancelled turns are skipped. Old history is not replayed; use `/history` if you need it. Control sync with `/sync`, `/sync on`, and `/sync off`, or the switch in the panel.
 - **Attachment limits.** Up to 10 incoming media items per message, 101 MiB per incoming file, 200 MiB per batch, and 100 MiB outbound. Files outside the outbox or allowlisted folders are refused. Voice messages include their transcribed text, and quoted messages are passed along as context.
 - **Panel location.** On Orca 1.4.316, the plugin SDK does not support opening the panel from the status bar item. Open it from the right sidebar. After updating, reload or re-enable the plugin so Orca starts the new version.
@@ -123,7 +118,7 @@ Orca loads the `.ts` / `.tsx` sources directly, so there is no build step. Type 
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test . (14 test files, 187 tests)
+npm test                # orca plugin test . (14 test files, 184 tests)
 orca plugin check .     # render every panel scenario
 orca plugin inspect . --json
 ```

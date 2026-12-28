@@ -18,7 +18,6 @@ import {
   parseBotArgs,
   parseCommand,
   parseHistoryCount,
-  parseModelArgs,
   truncateHistoryMessage
 } from './coordinator'
 import type { BridgeCoordinatorOptions, BridgeLogEntry, BridgeSnapshotV2 } from './coordinator'
@@ -895,18 +894,25 @@ test('runtime unavailability surfaces in the snapshot and on send without crashi
 // Removed commands are treated as ordinary non-command text
 // ---------------------------------------------------------------------------
 
-test('removed slash commands /stop, /clear, /new and /reset are forwarded as ordinary messages', async () => {
+test('removed slash commands are forwarded as ordinary messages', async () => {
   await withHarness(async (h) => {
-    for (const name of ['stop', 'clear', 'new', 'reset']) {
+    const removed = ['stop', 'clear', 'new', 'reset', 'model', 'models', 'm', 'effort']
+    for (const name of removed) {
       assert.equal(isNativeCommand(name), false)
     }
     h.pushInbound('/stop')
     h.pushInbound('/clear')
     h.pushInbound('/new')
     h.pushInbound('/reset 参数')
+    h.pushInbound('/model 2 max')
+    h.pushInbound('/models')
+    h.pushInbound('/m')
+    h.pushInbound('/effort high')
     await waitFor(() => sendCalls(h)[0], { label: 'forwarded removed commands' })
     const text = sentText(sendCalls(h)[0])
-    assert.ok(text.includes('/stop\n\n/clear\n\n/new\n\n/reset 参数'))
+    assert.ok(
+      text.includes('/stop\n\n/clear\n\n/new\n\n/reset 参数\n\n/model 2 max\n\n/models\n\n/m\n\n/effort high')
+    )
     assert.equal(h.sentTexts().length, 0)
     completeLatestTurn(h, ['收到'])
     await h.waitForReply('收到')
@@ -920,9 +926,8 @@ test('/help lists public-CLI command semantics without removed commands', async 
     const helpReply = await h.waitForReply('微信连接器命令')
     assert.equal(helpReply, HELP_TEXT)
     assert.ok(helpReply.includes('/compact — 压缩当前聊天的上下文（仅支持不带参数'))
-    assert.ok(helpReply.includes('/model <序号|id> [effort] — 设置该 Bot 的默认模型'))
-    assert.ok(helpReply.includes('后续聊天'))
-    for (const removed of ['/stop', '/clear', '/new', '/reset']) {
+    assert.ok(helpReply.includes('/status — 查看连接、当前 Bot / 聊天、默认模型和运行状态'))
+    for (const removed of ['/stop', '/clear', '/new', '/reset', '/model', '/models', '/m', '/effort']) {
       assert.ok(!helpReply.includes(removed), `help should not mention ${removed}`)
     }
     assert.ok(HELP_TEXT.includes('Orca 桌面端'))
@@ -930,7 +935,7 @@ test('/help lists public-CLI command semantics without removed commands', async 
   })
 })
 
-test('/status is read-only, masked and reflects public-CLI activity', async () => {
+test('/status is read-only, masked, shows the Agent default model and reflects public-CLI activity', async () => {
   await withHarness(async (h) => {
     h.fake.setEntries(HOME_CHAT_ID, [userEntry('桌面问题'), assistantEntry('桌面回答')])
     h.pushInbound('/status')
@@ -938,6 +943,8 @@ test('/status is read-only, masked and reflects public-CLI activity', async () =
     assert.ok(status.includes('- 登录：已登录'))
     assert.ok(status.includes('- Bot：管家（claude）'))
     assert.ok(status.includes('- 当前聊天：管家 / 主聊天'))
+    assert.ok(status.includes('- 默认模型（Agent 默认）：Model A（model-a） · effort low'))
+    assert.ok(!status.includes('/model') && !status.includes('/effort'))
     assert.ok(status.includes('- 活动：空闲'))
     assert.ok(status.includes('- 微信待发队列：0 条'))
     assert.ok(!status.includes(OWNER))
@@ -945,101 +952,6 @@ test('/status is read-only, masked and reflects public-CLI activity', async () =
     assert.ok(!status.includes(TOKEN))
     assert.equal(sendCalls(h).length, 0)
     assert.equal(commandCalls(h, 'bot chats open').length, 0)
-  })
-})
-
-// ---------------------------------------------------------------------------
-// /model and /effort -> `orca bot set` Bot defaults
-// ---------------------------------------------------------------------------
-
-test('/model lists agent models and sets Bot default model/effort via orca bot set', async () => {
-  await withHarness(async (h) => {
-    h.pushInbound('/model')
-    const list = await h.waitForReply('可用模型')
-    assert.ok(list.includes('1. Model A（model-a） · Agent 默认 · effort: low, high'))
-    assert.ok(list.includes('2. Model B（model-b） · effort: low, high, max'))
-    assert.ok(list.includes('设置的是 Bot 默认值'))
-    assert.ok(list.includes('只修改 Bot 默认值'))
-    assert.ok(list.includes('后续新聊天'))
-    assert.equal(commandCalls(h, 'bot set').length, 0)
-
-    h.pushInbound('/model 2 max')
-    const setReply = await h.waitForReply('已设置 Bot「管家」的默认模型为 Model B（model-b）')
-    assert.ok(setReply.includes('默认 effort max'))
-    assert.ok(setReply.includes('只修改 Bot 默认值'))
-    assert.ok(setReply.includes('后续新聊天'))
-    let setCalls = commandCalls(h, 'bot set')
-    assert.equal(setCalls.length, 1)
-    assert.deepEqual(setCalls[0].args, ['bot', 'set', '--bot=管家', '--model=model-b', '--effort=max', '--json'])
-    assert.deepEqual(h.coordinator.getSnapshot().model && {
-      id: h.coordinator.getSnapshot().model?.id,
-      effort: h.coordinator.getSnapshot().model?.effort
-    }, { id: 'model-b', effort: 'max' })
-
-    // Changing model without effort leaves effort untouched and never claims an invalid effort.
-    h.pushInbound('/model 1')
-    await h.waitForReply('已设置 Bot「管家」的默认模型为 Model A（model-a）')
-    setCalls = commandCalls(h, 'bot set')
-    assert.deepEqual(setCalls[1].args, ['bot', 'set', '--bot=管家', '--model=model-a', '--json'])
-    assert.equal(h.coordinator.getSnapshot().model?.id, 'model-a')
-  })
-})
-
-test('/model validation, busy checks and bot set failures are reported', async () => {
-  await withHarness(async (h) => {
-    h.pushInbound('/model')
-    await h.waitForReply('可用模型')
-    h.pushInbound('/model nope')
-    await h.waitForReply('未找到模型「nope」')
-    h.pushInbound('/model 2 super')
-    await h.waitForReply('模型 Model B 不支持 effort「super」')
-    assert.equal(commandCalls(h, 'bot set').length, 0)
-
-    h.pushInbound('占用中的一轮')
-    await waitFor(() => sendCalls(h)[0], { label: 'active turn' })
-    h.pushInbound('/model 1')
-    const busyReply = await h.waitForReply('还有微信消息正在处理或排队')
-    assert.ok(busyReply.includes('请等当前回复或任务结束后再设置 Bot 默认模型'))
-    assert.ok(!busyReply.includes('/stop'))
-    assert.equal(commandCalls(h, 'bot set').length, 0)
-    completeLatestTurn(h, ['完成'])
-    await h.waitForReply('完成')
-    await waitPendingCleared(h)
-
-    h.fake.hooks.botSet = () => ({ __fakeCliError: { code: 'bot_set_failed', message: 'bad model' } })
-    h.pushInbound('/model 1')
-    await h.waitForReply('设置 Bot 默认模型失败')
-    assert.equal(h.coordinator.getSnapshot().model, undefined)
-  })
-})
-
-test('/effort validates against the reference model and calls orca bot set', async () => {
-  await withHarness(async (h) => {
-    h.pushInbound('/effort')
-    const usage = await h.waitForReply('用法：/effort')
-    assert.ok(usage.includes('Model A'))
-    assert.ok(usage.includes('low, high'))
-    assert.ok(usage.includes('只修改 Bot 默认值'))
-    assert.equal(commandCalls(h, 'bot set').length, 0)
-
-    h.pushInbound('/effort max')
-    await h.waitForReply('模型 Model A 不支持 effort「max」')
-    assert.equal(commandCalls(h, 'bot set').length, 0)
-
-    h.pushInbound('/effort high')
-    const reply = await h.waitForReply('已设置 Bot「管家」的默认推理强度为 high')
-    assert.ok(reply.includes('只修改 Bot 默认值'))
-    assert.ok(reply.includes('后续新聊天'))
-    const setCall = commandCalls(h, 'bot set')[0]
-    assert.deepEqual(setCall.args, ['bot', 'set', '--bot=管家', '--effort=high', '--json'])
-    assert.equal(h.coordinator.getSnapshot().model?.effort, 'high')
-
-    h.pushInbound('/model model-b max')
-    await h.waitForReply('已设置 Bot「管家」的默认模型为 Model B')
-    h.pushInbound('/effort low')
-    const second = await h.waitForReply('已设置 Bot「管家」的默认推理强度为 low')
-    assert.ok(second.includes('Model B') || second.includes('model-b'))
-    assert.equal(commandCalls(h, 'bot set').at(-1)?.args.includes('--effort=low'), true)
   })
 })
 
@@ -1740,10 +1652,10 @@ test('quoted inbound messages are forwarded to Home Chat with quote context', as
 // Pure parsing helpers
 // ---------------------------------------------------------------------------
 
-test('command, bot-argument and model-argument parsers', () => {
+test('command and bot-argument parsers', () => {
   assert.deepEqual(parseCommand(' /BOT  2 Hello '), { name: 'bot', args: '2 Hello' })
-  assert.deepEqual(parseCommand('/model'), { name: 'model', args: '' })
-  assert.deepEqual(parseCommand('/m 2 high'), { name: 'm', args: '2 high' })
+  assert.deepEqual(parseCommand('/status'), { name: 'status', args: '' })
+  assert.deepEqual(parseCommand('/chat 2 你好'), { name: 'chat', args: '2 你好' })
   assert.deepEqual(parseCommand('/compact'), { name: 'compact', args: '' })
   assert.equal(parseCommand('hello /bot'), null)
   assert.equal(parseCommand('/'), null)
@@ -1753,10 +1665,6 @@ test('command, bot-argument and model-argument parsers', () => {
   assert.deepEqual(parseBotArgs('语言助手'), { token: '语言助手', remainder: '' })
   assert.deepEqual(parseBotArgs('   '), { token: '', remainder: '' })
   assert.deepEqual(parseBotArgs('"unterminated 你好'), { token: '"unterminated', remainder: '你好' })
-
-  assert.deepEqual(parseModelArgs('2 high'), { token: '2', effort: 'high' })
-  assert.deepEqual(parseModelArgs('model-b'), { token: 'model-b' })
-  assert.deepEqual(parseModelArgs('   '), { token: '' })
 
   const text = composeInboundText(['第一句', '第二句'])
   assert.ok(text.startsWith('[微信·主人] 第一句\n\n第二句\n'))
