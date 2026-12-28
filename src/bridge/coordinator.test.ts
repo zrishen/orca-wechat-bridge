@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   BridgeCoordinator,
-  CLEAR_UNSUPPORTED_TEXT,
   HELP_TEXT,
   HISTORY_DEFAULT_COUNT,
   HISTORY_EMPTY_TEXT,
@@ -15,6 +14,7 @@ import {
   cleanUserHistoryText,
   composeInboundText,
   formatHistoryDigest,
+  isNativeCommand,
   parseBotArgs,
   parseCommand,
   parseHistoryCount,
@@ -617,7 +617,6 @@ test('/history helpers parse counts, clean WeChat wrappers and format digests', 
     formatHistoryDigest('Home', '管家', [{ role: 'assistant', text: '回答' }]),
     ['— Home · 最近 1 条 —', '【管家】回答'].join('\n')
   )
-  assert.equal(CLEAR_UNSUPPORTED_TEXT.includes('Orca 桌面端'), true)
 })
 
 // ---------------------------------------------------------------------------
@@ -893,63 +892,41 @@ test('runtime unavailability surfaces in the snapshot and on send without crashi
 })
 
 // ---------------------------------------------------------------------------
-// /stop semantics (public CLI: never cancels Orca turns)
+// Removed commands are treated as ordinary non-command text
 // ---------------------------------------------------------------------------
 
-test('/stop clears the local pending queue and tells the user to stop in Orca desktop', async () => {
+test('removed slash commands /stop, /clear, /new and /reset are forwarded as ordinary messages', async () => {
   await withHarness(async (h) => {
-    h.pushInbound('第一轮任务')
-    await waitFor(() => sendCalls(h)[0], { label: 'send' })
-    await waitFor(async () => ((await h.store.loadState()).pendingTurn ?? null) !== null, { label: 'pending record' })
-
-    h.pushInbound('第二条待发消息')
-    await delay(70)
+    for (const name of ['stop', 'clear', 'new', 'reset']) {
+      assert.equal(isNativeCommand(name), false)
+    }
     h.pushInbound('/stop')
-    const reply = await h.waitForReply('已清空 1 条待发微信消息')
-    assert.ok(reply.includes('Orca 桌面端'))
-    assert.equal(
-      h.fake.calls.some((call) => call.args[0] === 'agent' && (call.args[1] === 'cancel' || call.args[1] === 'delete')),
-      false
-    )
-    completeLatestTurn(h, ['第一轮回复'])
-    await h.waitForReply('第一轮回复')
-    await waitPendingCleared(h)
-    await delay(50)
-    assert.equal(sendCalls(h).length, 1)
-  })
-})
-
-test('/stop without an active WeChat turn inspects read-only and never cancels desktop turns', async () => {
-  await withHarness(async (h) => {
-    h.fake.startDesktopTurn(HOME_CHAT_ID, '桌面长任务')
-    const readBefore = commandCalls(h, 'agent read').length
-    h.pushInbound('/stop')
-    const reply = await h.waitForReply('Orca 桌面端')
-    assert.ok(reply.includes('当前聊天正在运行'))
-    assert.ok(commandCalls(h, 'agent read').length > readBefore)
-    assert.equal(sendCalls(h).length, 0)
-
-    h.fake.completeTurn(HOME_CHAT_ID, [])
-    h.pushInbound('/stop')
-    await h.waitForReply('当前没有正在执行的微信任务')
-    assert.equal(sendCalls(h).length, 0)
-  })
-})
-
-test('/new explains shared Home Chat and /help lists public-CLI command semantics', async () => {
-  await withHarness(async (h) => {
+    h.pushInbound('/clear')
     h.pushInbound('/new')
-    const newReply = await h.waitForReply('连接器不会新建会话')
-    assert.ok(newReply.includes('Orca 桌面端'))
+    h.pushInbound('/reset 参数')
+    await waitFor(() => sendCalls(h)[0], { label: 'forwarded removed commands' })
+    const text = sentText(sendCalls(h)[0])
+    assert.ok(text.includes('/stop\n\n/clear\n\n/new\n\n/reset 参数'))
+    assert.equal(h.sentTexts().length, 0)
+    completeLatestTurn(h, ['收到'])
+    await h.waitForReply('收到')
+    await waitPendingCleared(h)
+  })
+})
+
+test('/help lists public-CLI command semantics without removed commands', async () => {
+  await withHarness(async (h) => {
     h.pushInbound('/help')
     const helpReply = await h.waitForReply('微信连接器命令')
-    assert.ok(helpReply.includes('/clear — 已移除'))
-    assert.ok(helpReply.includes('/stop — 清空微信本地待发队列'))
+    assert.equal(helpReply, HELP_TEXT)
     assert.ok(helpReply.includes('/compact — 压缩当前聊天的上下文（仅支持不带参数'))
     assert.ok(helpReply.includes('/model <序号|id> [effort] — 设置该 Bot 的默认模型'))
     assert.ok(helpReply.includes('后续聊天'))
-    assert.equal(sendCalls(h).length, 0)
+    for (const removed of ['/stop', '/clear', '/new', '/reset']) {
+      assert.ok(!helpReply.includes(removed), `help should not mention ${removed}`)
+    }
     assert.ok(HELP_TEXT.includes('Orca 桌面端'))
+    assert.equal(sendCalls(h).length, 0)
   })
 })
 
@@ -1021,7 +998,9 @@ test('/model validation, busy checks and bot set failures are reported', async (
     h.pushInbound('占用中的一轮')
     await waitFor(() => sendCalls(h)[0], { label: 'active turn' })
     h.pushInbound('/model 1')
-    await h.waitForReply('还有微信消息正在处理或排队')
+    const busyReply = await h.waitForReply('还有微信消息正在处理或排队')
+    assert.ok(busyReply.includes('请等当前回复或任务结束后再设置 Bot 默认模型'))
+    assert.ok(!busyReply.includes('/stop'))
     assert.equal(commandCalls(h, 'bot set').length, 0)
     completeLatestTurn(h, ['完成'])
     await h.waitForReply('完成')
@@ -1061,16 +1040,6 @@ test('/effort validates against the reference model and calls orca bot set', asy
     const second = await h.waitForReply('已设置 Bot「管家」的默认推理强度为 low')
     assert.ok(second.includes('Model B') || second.includes('model-b'))
     assert.equal(commandCalls(h, 'bot set').at(-1)?.args.includes('--effort=low'), true)
-  })
-})
-
-test('/clear is removed and directs users to Orca desktop', async () => {
-  await withHarness(async (h) => {
-    h.pushInbound('/clear 参数')
-    const reply = await h.waitForReply(CLEAR_UNSUPPORTED_TEXT)
-    assert.ok(reply.includes('Orca 桌面端'))
-    assert.equal(sendCalls(h).length, 0)
-    assert.equal(commandCalls(h, 'bot set').length, 0)
   })
 })
 
@@ -1375,7 +1344,9 @@ test('/bot switching is refused while a WeChat turn is running', async () => {
     h.pushInbound('占用中的一轮')
     await waitFor(() => sendCalls(h)[0], { label: 'send' })
     h.pushInbound('/bot 2')
-    await h.waitForReply('正在忙')
+    const busyReply = await h.waitForReply('正在忙')
+    assert.ok(busyReply.includes('请等当前回复或任务结束后再切换 Bot'))
+    assert.ok(!busyReply.includes('/stop'))
     completeLatestTurn(h, ['完成'])
     await h.waitForReply('完成')
     await waitPendingCleared(h)
@@ -1773,7 +1744,7 @@ test('command, bot-argument and model-argument parsers', () => {
   assert.deepEqual(parseCommand(' /BOT  2 Hello '), { name: 'bot', args: '2 Hello' })
   assert.deepEqual(parseCommand('/model'), { name: 'model', args: '' })
   assert.deepEqual(parseCommand('/m 2 high'), { name: 'm', args: '2 high' })
-  assert.deepEqual(parseCommand('/stop'), { name: 'stop', args: '' })
+  assert.deepEqual(parseCommand('/compact'), { name: 'compact', args: '' })
   assert.equal(parseCommand('hello /bot'), null)
   assert.equal(parseCommand('/'), null)
 

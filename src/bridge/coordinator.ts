@@ -197,10 +197,6 @@ export const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
   'status',
   'help',
   'start',
-  'new',
-  'reset',
-  'stop',
-  'clear',
   'compact',
   'history',
   'hist',
@@ -285,21 +281,12 @@ export const HELP_TEXT = [
   '/model <序号|id> [effort] — 设置该 Bot 的默认模型（可选默认推理强度）；对后续聊天及使用默认设置的聊天下一轮生效，不改变单个聊天的独立设置',
   '/effort <low|medium|high|xhigh|max> — 设置该 Bot 的默认推理强度（可用级别以 /model 显示为准）',
   '/status — 查看连接、当前 Bot / 聊天、Bot 默认模型和运行状态',
-  '/stop — 清空微信本地待发队列（正在运行的回合请在 Orca 桌面端停止）',
   '/compact — 压缩当前聊天的上下文（仅支持不带参数；带说明请到 Orca 桌面端使用）',
   '/history [N] — 查看当前聊天最近 N 条文字对话（默认 10，最多 30）',
   '/sync — 查看当前聊天同步到微信的开关状态',
   '/sync on|off — 打开或关闭桌面聊天同步到微信',
-  '/help — 显示本帮助',
-  '/clear — 已移除：请在 Orca 桌面端当前聊天中清空上下文',
-  '/new、/reset — 已取消（连接器不新建会话；清空上下文请在 Orca 桌面端操作，/chat 切换聊天，/bot 切换 Bot）'
+  '/help — 显示本帮助'
 ].join('\n')
-
-export const NEW_SESSION_TEXT =
-  '连接器不会新建会话。要清空当前聊天上下文，请在 Orca 桌面端对应聊天中清空（公开 CLI 不支持 /clear）；要切换聊天请发送 /chat；要切换 Bot 请发送 /bot。'
-
-export const CLEAR_UNSUPPORTED_TEXT =
-  '/clear 已移除：公开 CLI 不支持清空远程会话，请在 Orca 桌面端当前聊天中清空上下文。'
 
 export const HISTORY_DEFAULT_COUNT = 10
 export const HISTORY_MAX_COUNT = 30
@@ -436,7 +423,7 @@ export function agentEntryFingerprints(entries: readonly AgentReadEntry[]): stri
 
 /**
  * Locate where the previously seen entries end in the new tail. Returns the index of the first
- * new entry, or 'reset' when history was replaced (for example by `/clear`).
+ * new entry, or 'reset' when history was replaced (for example when context was cleared in Orca desktop).
  */
 export function alignEntryCursor(prev: readonly string[], curr: readonly string[]): number | 'reset' {
   if (prev.length === 0) return curr.length === 0 ? 0 : 0
@@ -1942,11 +1929,6 @@ export class BridgeCoordinator {
     }
     const command = event.hasMedia ? null : parseCommand(event.text)
     const nativeCommand = command && isNativeCommand(command.name) ? command : null
-    if (nativeCommand && nativeCommand.name === 'stop') {
-      if (nativeCommand.args.trim()) void this.sendReply('请单独发送 /stop（不带参数）。')
-      else void this.handleStopCommand()
-      return
-    }
     const incoming: IncomingEvent = {
       senderId: event.senderId,
       chatId: event.chatId,
@@ -2077,15 +2059,12 @@ export class BridgeCoordinator {
     const name = command.name
     try {
       if (name === 'help' || name === 'start') await this.sendReply(HELP_TEXT)
-      else if (name === 'new' || name === 'reset') await this.sendReply(NEW_SESSION_TEXT)
       else if (name === 'bot' || name === 'b') await this.handleBotCommand(command.args)
       else if (name === 'chat' || name === 'chats') await this.handleChatCommand(command.args)
       else if (name === 'model' || name === 'models' || name === 'm') await this.handleModelCommand(command.args)
       else if (name === 'effort') await this.handleEffortCommand(command.args)
       else if (name === 'status') await this.handleStatusCommand()
-      else if (name === 'clear') await this.handleClearCommand(command.args)
       else if (name === 'compact') await this.handleCompactCommand(command.args)
-      else if (name === 'stop') await this.sendReply('请单独发送 /stop（不带参数）。')
       else if (name === 'history' || name === 'hist') await this.handleHistoryCommand(command.args)
       else if (name === 'sync') await this.handleSyncCommand(command.args)
     } catch (error) {
@@ -2197,7 +2176,7 @@ export class BridgeCoordinator {
     token: string
   ): Promise<BridgeActionResult> {
     if (this.isBusyForControl()) {
-      return { ok: false, kind: 'busy', message: '正在忙，请等回复或发送 /stop 后再切换聊天。' }
+      return { ok: false, kind: 'busy', message: '正在忙，请等当前回复或任务结束后再切换聊天。' }
     }
     const raw = token.trim()
     if (!raw) return { ok: false, kind: 'missing', message: '请提供聊天序号、名称或 home；发送 /chat 查看列表。' }
@@ -2249,7 +2228,7 @@ export class BridgeCoordinator {
 
   private async selectBotByToken(token: string, chatId?: string): Promise<BridgeActionResult> {
     if (this.isBusyForControl()) {
-      return { ok: false, kind: 'busy', message: '正在忙，请等回复或发送 /stop 后再切换 Bot。' }
+      return { ok: false, kind: 'busy', message: '正在忙，请等当前回复或任务结束后再切换 Bot。' }
     }
     const raw = token.trim()
     if (!raw) return { ok: false, kind: 'missing', message: '请提供 Bot 序号或名称；发送 /bot 查看列表。' }
@@ -2291,7 +2270,7 @@ export class BridgeCoordinator {
     options: { allChats?: BotChat[]; reopenIfHome?: boolean } = {}
   ): Promise<BridgeActionResult> {
     if (this.isBusyForControl()) {
-      return { ok: false, kind: 'busy', message: '正在忙，请等回复或发送 /stop 后再切换聊天。' }
+      return { ok: false, kind: 'busy', message: '正在忙，请等当前回复或任务结束后再切换聊天。' }
     }
     let resolved: ResolvedHome
     try {
@@ -2343,7 +2322,7 @@ export class BridgeCoordinator {
     options: { allChats?: BotChat[] } = {}
   ): Promise<BridgeActionResult> {
     if (this.isBusyForControl()) {
-      return { ok: false, kind: 'busy', message: '正在忙，请等回复或发送 /stop 后再切换 Bot。' }
+      return { ok: false, kind: 'busy', message: '正在忙，请等当前回复或任务结束后再切换 Bot。' }
     }
     let resolved: ResolvedHome
     try {
@@ -2459,7 +2438,7 @@ export class BridgeCoordinator {
         return
       }
       if (this.isBusyForControl()) {
-        await this.sendReply('还有微信消息正在处理或排队，请等回复或发送 /stop 清空待发队列后再设置 Bot 默认模型。')
+        await this.sendReply('还有微信消息正在处理或排队，请等当前回复或任务结束后再设置 Bot 默认模型。')
         return
       }
       const { token, effort } = parseModelArgs(trimmed)
@@ -2555,7 +2534,7 @@ export class BridgeCoordinator {
         return
       }
       if (this.isBusyForControl()) {
-        await this.sendReply('还有微信消息正在处理或排队，请等回复或发送 /stop 清空待发队列后再调整 Bot 默认推理强度。')
+        await this.sendReply('还有微信消息正在处理或排队，请等当前回复或任务结束后再调整 Bot 默认推理强度。')
         return
       }
       this.busyAction = 'setModel'
@@ -2673,10 +2652,6 @@ export class BridgeCoordinator {
     const pendingWeChat = this.queue.length + (this.activeTurn ? 1 : 0)
     lines.push(`- 微信待发队列：${pendingWeChat} 条`)
     await this.sendReply(lines.join('\n'))
-  }
-
-  private async handleClearCommand(_args: string): Promise<void> {
-    await this.sendReply(CLEAR_UNSUPPORTED_TEXT)
   }
 
   private async handleCompactCommand(args: string): Promise<void> {
@@ -3047,10 +3022,6 @@ export class BridgeCoordinator {
       await this.saveStateSafe()
     }
     return 'idle'
-  }
-
-  async clearContext(): Promise<BridgeActionResult> {
-    return { ok: false, kind: 'unsupported', message: CLEAR_UNSUPPORTED_TEXT }
   }
 
   async compactContext(instructions?: string): Promise<BridgeActionResult> {
@@ -3551,37 +3522,6 @@ export class BridgeCoordinator {
     } else if (outcome.kind === 'error') {
       await this.sendReply(outcome.message)
     }
-  }
-
-  // --- /stop ---------------------------------------------------------------
-
-  private async handleStopCommand(): Promise<void> {
-    const clearedLocal = this.clearQueue()
-    const localNote = clearedLocal > 0 ? `（已清空 ${clearedLocal} 条待发微信消息）` : ''
-    const turn = this.activeTurn
-    if (turn) {
-      await this.sendReply(
-        `已清空微信本地待发队列${localNote}；正在运行的回合无法通过微信或公开 CLI 停止，请在 Orca 桌面端对应聊天中停止。本轮完成后结果仍会返回。`
-      )
-      return
-    }
-    // No WeChat-originated turn is active: inspect read-only and never cancel desktop turns.
-    try {
-      const ctx = await this.resolveHistoryContext()
-      const read = await this.runtime.readAgent(ctx.chat.id, { limit: 30 })
-      this.updateActivityFromRead(read)
-      if (isReadBusy(read)) {
-        await this.sendReply(
-          `已清空微信本地待发队列${localNote}；当前聊天正在运行（可能由桌面发起），无法通过微信或公开 CLI 停止，请在 Orca 桌面端对应聊天中停止。`
-        )
-        return
-      }
-    } catch (error) {
-      if (!(error instanceof BridgeUserError) || error.kind !== 'no_bot') {
-        this.log('warn', `stop check failed: ${formatBridgeError(error)}`)
-      }
-    }
-    await this.sendReply(`已清空微信本地待发队列${localNote}；当前没有正在执行的微信任务。`)
   }
 
   // --- startup recovery & public actions -----------------------------------

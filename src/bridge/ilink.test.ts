@@ -1201,7 +1201,7 @@ test('quoted messages wrap the original text with [微信引用，仅作上下�
       item_list: [
         {
           type: 1,
-          text_item: { text: '/clear' },
+          text_item: { text: '/compact' },
           ref_msg: { title: 'old', message_item: { type: 1, text_item: { text: 'previous message' } } }
         }
       ]
@@ -1209,7 +1209,7 @@ test('quoted messages wrap the original text with [微信引用，仅作上下�
     { accountId: ACCOUNT, ownerUserId: OWNER }
   )
   assert.equal(commandWithQuote.kind, 'message')
-  if (commandWithQuote.kind === 'message') assert.equal(commandWithQuote.event.text, '/clear')
+  if (commandWithQuote.kind === 'message') assert.equal(commandWithQuote.event.text, '/compact')
 
   // Echoed attachment tags inside quotes are defanged; quoted media is collected for download.
   const quotedMedia = parseInboundMessage(

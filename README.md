@@ -61,11 +61,12 @@ Any message that isn't a command goes straight to the selected chat. Send comman
 | `/sync` | Show whether desktop-to-WeChat sync is on for the current chat. |
 | `/sync on` / `/sync off` | Turn desktop-to-WeChat sync on or off. |
 | `/history [N]` | Show the latest `N` text messages from the current chat (default `10`, max `30`). Read-only. |
-| **Context and queue** | |
+| **Context** | |
 | `/compact` | Compact the current chat's context. Only works without arguments; use Orca desktop for custom instructions. |
-| `/stop` | Clear the pending WeChat send queue. It does not cancel a running turn; stop that in Orca desktop. The final result still comes back when it finishes. |
 
-`/clear`, `/new`, and `/reset` are not available: the public Orca CLI cannot clear a remote chat, and the bridge never creates chats. Clear context in Orca desktop, or switch with `/chat` and `/bot`. Only direct messages from the signed-in owner are accepted; group messages and other senders are ignored.
+`/model` and `/effort` only change the Bot's default model and effort: Orca's public CLI (`orca bot set`) only exposes Bot-level defaults for future chats and chats using defaults, and there is no public per-chat command for this. To change one chat's own settings, use Orca desktop.
+
+Only direct messages from the signed-in owner are accepted; group messages and other senders are ignored.
 
 ## Settings
 
@@ -80,7 +81,7 @@ Open **Settings → Plugins → WeChat Bridge Panel (Unofficial Third-Party)**:
 ## Good to know
 
 - **Unofficial and fragile by nature.** This relies on the undocumented WeChat ClawBot / iLink bot channel, so WeChat can change things at any time. Sign-in, messaging, or media may need updates.
-- **Public API limits.** `/clear` is unavailable, `/compact` only works without arguments, and `/stop` cannot cancel a running turn. The bridge also never creates chats. Use Orca desktop to clear context or stop a running turn.
+- **Public API limits.** `/compact` only works without arguments, and the bridge never creates chats. Use Orca desktop to clear context or stop a running turn.
 - **Sync sends final text only.** While you are signed in and have selected a chat, new completed replies from the desktop are mirrored to WeChat. Reasoning, tool calls, errors, and failed or cancelled turns are skipped. Old history is not replayed; use `/history` if you need it. Control sync with `/sync`, `/sync on`, and `/sync off`, or the switch in the panel.
 - **Attachment limits.** Up to 10 incoming media items per message, 101 MiB per incoming file, 200 MiB per batch, and 100 MiB outbound. Files outside the outbox or allowlisted folders are refused. Voice messages include their transcribed text, and quoted messages are passed along as context.
 - **Panel location.** On Orca 1.4.316, the plugin SDK does not support opening the panel from the status bar item. Open it from the right sidebar. After updating, reload or re-enable the plugin so Orca starts the new version.
@@ -122,7 +123,7 @@ Orca loads the `.ts` / `.tsx` sources directly, so there is no build step. Type 
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test . (14 test files, 189 tests)
+npm test                # orca plugin test . (14 test files, 187 tests)
 orca plugin check .     # render every panel scenario
 orca plugin inspect . --json
 ```

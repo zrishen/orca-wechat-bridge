@@ -61,11 +61,12 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 | `/sync` | 查看当前聊天有没有开启桌面到微信的同步。 |
 | `/sync on` / `/sync off` | 打开或关闭当前聊天的桌面到微信同步。 |
 | `/history [N]` | 查看当前聊天最近 `N` 条文字消息（默认 `10`，最多 `30`）。只读。 |
-| **上下文与队列** | |
+| **上下文** | |
 | `/compact` | 压缩当前聊天的上下文。只支持不带参数；要附带说明请在 Orca 桌面端操作。 |
-| `/stop` | 清空微信待发队列，不会取消正在跑的回合；要停止请到 Orca 桌面端操作。跑完后最终结果仍会返回微信。 |
 
-`/clear`、`/new`、`/reset` 都不支持：公开的 Orca CLI 不能清空远程聊天，连接器也不会新建聊天。清空上下文请在 Orca 桌面端操作，切换聊天用 `/chat` 和 `/bot`。只接受已登录主人的私聊；群聊和其它发送者会被忽略。
+`/model` 和 `/effort` 只修改 Bot 的默认模型和推理强度：Orca 公开 CLI（`orca bot set`）只提供 Bot 级默认值，对后续聊天和使用默认设置的聊天生效，没有公开的单聊天设置命令。要改某个聊天自己的设置，请在 Orca 桌面端操作。
+
+只接受已登录主人的私聊；群聊和其它发送者会被忽略。
 
 ## 设置
 
@@ -80,7 +81,7 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 ## 注意事项
 
 - **非官方，本身也容易受微信改动影响。** 连接器依赖未公开的微信 ClawBot / iLink 机器人通道，微信随时可能调整，登录、收发消息或媒体功能可能需要跟着更新。
-- **公开 API 的限制。** `/clear` 用不了；`/compact` 只支持不带参数；`/stop` 没法取消正在跑的回合。连接器也不会新建聊天。清空上下文或停止正在跑的回合请在 Orca 桌面端操作。
+- **公开 API 的限制。** `/compact` 只支持不带参数；连接器也不会新建聊天。清空上下文或停止正在跑的回合请在 Orca 桌面端操作。
 - **同步只发最终文字。** 登录并选好聊天后，桌面端新完成的回复会同步到微信；思考过程、工具调用、报错和失败/取消的回合会跳过。旧历史不会回放，需要时用 `/history`。可以在微信里用 `/sync`、`/sync on`、`/sync off`，或者用面板上的开关控制。
 - **附件限制。** 每条消息最多 10 个入站媒体，单文件 101 MiB，单批 200 MiB，出站 100 MiB。不在 outbox 或白名单目录里的文件会被拒绝。语音消息会附上转写文字，引用消息会作为上下文一起传入。
 - **面板位置。** Orca 1.4.316 的插件接口不支持从状态栏打开面板，请从右侧栏打开。更新插件后重新加载或重新启用一下，Orca 才会用新版本。
@@ -122,7 +123,7 @@ Orca 直接加载 `.ts` / `.tsx` 源码，没有构建步骤。`.orca/` 下的�
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test .（14 个测试文件、189 个测试）
+npm test                # orca plugin test .（14 个测试文件、187 个测试）
 orca plugin check .     # 渲染全部面板场景
 orca plugin inspect . --json
 ```
