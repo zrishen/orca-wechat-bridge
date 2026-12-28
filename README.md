@@ -42,28 +42,30 @@ Coming from the older `orca-im-bridge`? Stop its scheduled task before signing i
 
 ## WeChat commands
 
-Send these as a direct message from the owner who signed in. The bridge answers them itself instead of forwarding them to the Bot.
+Any message that isn't a command goes straight to the selected chat. Send commands as a direct message from the owner who signed in; the bridge answers them itself instead of forwarding them to the Bot.
 
 | Command | What it does |
 | --- | --- |
-| `/help` (or `/start`) | Show the command list. |
+| `/help` (or `/start`) | Show this list. |
+| `/status` | Show connection, current Bot and chat, Bot default model/effort, and running state. |
+| **Switch chats** | |
 | `/bot` (or `/b`) | List your Orca Bots, their current chat, and how many chats are open. |
-| `/bot <number\|name> [message]` | Switch to that Bot's Home chat (optionally send a first message right away). |
+| `/bot <number\|name> [message]` | Switch to that Bot's Home chat, optionally sending a message right away (for example `/bot 2 hello`). |
 | `/chat` (or `/chats`) | List every open chat under the current Bot. |
-| `/chat <number\|title\|home> [message]` | Switch to an open chat (optionally send a first message right away). |
+| `/chat <number\|title\|home> [message]` | Switch to an open chat, optionally sending a message right away. |
+| **Model and effort** | |
 | `/model` (or `/m`) | List the models available for the current Bot's Agent. |
-| `/model <number\|id> [effort]` | Set the Bot's default model and optional default effort. This affects future chats and chats using defaults, not a chat's own settings. |
+| `/model <number\|id> [effort]` | Set the Bot's default model and optional default effort. Applies to future chats and chats using defaults, not a chat's own settings. |
 | `/effort <low\|medium\|high\|xhigh\|max>` | Set the Bot's default reasoning effort. |
-| `/status` | Show the connection, current Bot and chat, Bot default model/effort, and running state. |
-| `/compact` | Compact the current chat's context. Send extra instructions from the Orca desktop chat instead. |
-| `/clear` | Not available: clear the context in the Orca desktop chat instead. |
-| `/stop` | Clear the local pending WeChat queue. Stop a running turn in the Orca desktop chat; its final result still comes back when it finishes. |
-| `/history [N]` | Show the latest `N` text messages from the current chat (default `10`, max `30`). Read-only. |
+| **Sync and history** | |
 | `/sync` | Show whether desktop-to-WeChat sync is on for the current chat. |
-| `/sync on` / `/sync off` | Turn desktop-to-WeChat sync on or off for the current chat. |
-| `/new` / `/reset` | Not available: the bridge never creates a chat. Clear context in Orca desktop, or use `/chat` or `/bot`. |
+| `/sync on` / `/sync off` | Turn desktop-to-WeChat sync on or off. |
+| `/history [N]` | Show the latest `N` text messages from the current chat (default `10`, max `30`). Read-only. |
+| **Context and queue** | |
+| `/compact` | Compact the current chat's context. Only works without arguments; use Orca desktop for custom instructions. |
+| `/stop` | Clear the pending WeChat send queue. It does not cancel a running turn; stop that in Orca desktop. The final result still comes back when it finishes. |
 
-Any other message goes to the selected chat. Only direct messages from the signed-in owner are accepted; group messages and other senders are ignored.
+`/clear`, `/new`, and `/reset` are not available: the public Orca CLI cannot clear a remote chat, and the bridge never creates chats. Clear context in Orca desktop, or switch with `/chat` and `/bot`. Only direct messages from the signed-in owner are accepted; group messages and other senders are ignored.
 
 ## Settings
 
