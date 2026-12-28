@@ -23,7 +23,7 @@ If Orca asks you to approve the plugin, run the install command again with `--ap
 
 Then:
 
-1. Open **WeChat Bridge (Unofficial Third-Party)** from Orca's right sidebar.
+1. Open **WeChat Bridge** from Orca's right sidebar.
 2. Click **Sign in with WeChat** and scan the QR code. If the panel QR code is hard to scan, open it in your system viewer or copy the login link.
 3. Pick an existing Orca Bot and chat in the **Bound chat** list.
 4. Send a message from WeChat to the account you linked. The Bot's reply comes back to WeChat, and the desktop shows the same conversation.
@@ -64,7 +64,7 @@ Only direct messages from the signed-in owner are accepted; group messages and o
 
 ## Settings
 
-Open **Settings → Plugins → WeChat Bridge Panel (Unofficial Third-Party)**:
+Open **Settings → Plugins → WeChat Bridge**:
 
 | Setting | Default | What it does |
 | --- | --- | --- |

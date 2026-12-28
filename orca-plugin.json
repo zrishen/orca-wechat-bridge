@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "wechat-panel",
-  "name": "WeChat Bridge Panel (Unofficial Third-Party)",
+  "name": "WeChat Bridge",
   "version": "1.4.11",
-  "description": "Unofficial third-party WeChat (Weixin, 微信) bridge plugin for Orca Bots — not affiliated with or endorsed by Orca or Tencent. Scan a QR code with WeChat (ClawBot), then chat from mobile WeChat with any open Orca Bot chat — desktop sync, file and image transfer, and a bilingual 中文/English panel, with no Python or scheduled task needed.",
+  "description": "Unofficial plugin for Orca: chat with your Bots from WeChat on your phone. Scan a QR code to sign in, sync desktop replies, and send files and voice messages in both directions. Not affiliated with Orca or Tencent.",
   "author": {
     "name": "zrishen",
     "url": "https://github.com/zrishen"
@@ -28,7 +28,7 @@
     "panels": [
       {
         "id": "wechat-panel",
-        "title": "WeChat Bridge (Unofficial Third-Party)",
+        "title": "WeChat Bridge",
         "icon": "link",
         "entry": "src/panel.tsx",
         "ui": "components"
@@ -63,10 +63,10 @@
     "statusBarItems": [
       {
         "id": "wechat-status",
-        "text": "WeChat Bridge (Unofficial Third-Party)",
+        "text": "WeChat Bridge",
         "icon": "link",
         "tone": "neutral",
-        "tooltip": "Unofficial third-party WeChat Bridge status — not affiliated with Orca or Tencent"
+        "tooltip": "WeChat Bridge: unofficial third-party plugin, not affiliated with Orca or Tencent."
       }
     ]
   }

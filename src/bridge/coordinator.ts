@@ -231,10 +231,10 @@ export function parseBotArgs(args: string): { token: string; remainder: string }
 export function wxFileHint(outboxDir?: string, language: UiLanguage = 'zh-CN'): string {
   if (language === 'en') {
     const where = outboxDir ? `the outbox folder ${outboxDir}` : 'the outbox folder'
-    return `(From WeChat; reply directly with your answer. To send a local file or image, put it in ${where} or a folder allowlisted in the plugin settings, then write [WX_FILE:<absolute path>] in your reply.)`
+    return `(From WeChat; to send a local file or image, put it in ${where}, then write [WX_FILE:<absolute path>] in your reply.)`
   }
   const where = outboxDir ? `出站目录 ${outboxDir}` : '出站目录'
-  return `（来自微信；请直接回复正文；如需发送本地文件或图片，请先把文件放入${where}或在插件设置允许的白名单目录中，再在回复中写 [WX_FILE:绝对路径]）`
+  return `（来自微信；发本地文件或图片请放到${where}，回复中写 [WX_FILE:绝对路径]）`
 }
 
 export const WX_FILE_HINT = wxFileHint()
@@ -258,9 +258,10 @@ export function composeInboundText(
   options: ComposeInboundOptions = {}
 ): string {
   const language: UiLanguage = options.language === 'en' ? 'en' : 'zh-CN'
-  const marker = language === 'en' ? '[WeChat owner]' : '[微信·主人]'
-  const head = texts.length > 0 ? `${marker} ${texts.join('\n\n')}` : marker
-  let body = `${head}\n${wxFileHint(options.outboxDir, language)}`
+  const parts: string[] = []
+  if (texts.length > 0) parts.push(texts.join('\n\n'))
+  parts.push(wxFileHint(options.outboxDir, language))
+  let body = parts.join('\n')
   if (media.length > 0) {
     const lines = media.map((item) => `- ${mediaKindLabel(item.kind, language)} (${item.mime}): \`${item.path}\``)
     const mediaHeader = language === 'en' ? '[WeChat media attached]' : '【随消息发来的微信媒体】'
@@ -303,7 +304,19 @@ function isWechatMediaHeader(line: string): boolean {
 }
 
 function isWechatHintLine(line: string): boolean {
-  return WECHAT_HINT_PREFIXES.some((prefix) => line.startsWith(prefix))
+  const trimmed = line.trim()
+  return (
+    WECHAT_HINT_PREFIXES.some((prefix) => trimmed.startsWith(prefix)) &&
+    (trimmed.endsWith('）') || trimmed.endsWith(')'))
+  )
+}
+
+/** True for new hint-wrapped WeChat turns and legacy owner-marker-prefixed turns (both languages). */
+function isWechatWrappedUserText(text: string): boolean {
+  const normalized = text.trim()
+  if (!normalized) return false
+  if (wechatUserPrefix(normalized)) return true
+  return normalized.split('\n').some((line) => isWechatHintLine(line))
 }
 
 /** Parse the optional `/history [N]` argument; returns null for invalid or out-of-range input. */
@@ -318,14 +331,16 @@ export function parseHistoryCount(args: string): number | null {
 
 /**
  * Show WeChat-originated user messages from the Home Chat without the bridge's own wrappers:
- * the WeChat owner prefix, the appended hint line and the inbound media list (Chinese or English).
+ * the optional legacy owner prefix, the appended hint line and the inbound media list (zh/en).
  */
 export function cleanUserHistoryText(raw: string): string {
   const normalized = (raw ?? '').replace(/\r\n?/g, '\n').trim()
+  if (!normalized) return ''
   const prefix = wechatUserPrefix(normalized)
-  if (!prefix) return normalized
-  let rest = normalized.slice(prefix.length)
-  if (rest.startsWith(' ') || rest.startsWith('\t')) rest = rest.slice(1)
+  const wrapped = prefix !== undefined || normalized.split('\n').some((line) => isWechatHintLine(line))
+  if (!wrapped) return normalized
+  let rest = prefix ? normalized.slice(prefix.length) : normalized
+  if (prefix && (rest.startsWith(' ') || rest.startsWith('\t'))) rest = rest.slice(1)
   const lines: string[] = []
   for (const line of rest.split('\n')) {
     const trimmed = line.trim()
@@ -498,15 +513,15 @@ export function findWechatTurnReplies(
 ): ExtractedReply[] | null {
   const want = sourceText.trim()
   let exactIndex = -1
-  let prefixedIndex = -1
+  let wrappedIndex = -1
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]
     if (entry.kind !== 'message' || entry.role !== 'user') continue
     const text = entry.text.trim()
     if (want && text === want) exactIndex = index
-    if (wechatUserPrefix(text)) prefixedIndex = index
+    if (isWechatWrappedUserText(text)) wrappedIndex = index
   }
-  const userIndex = exactIndex >= 0 ? exactIndex : prefixedIndex
+  const userIndex = exactIndex >= 0 ? exactIndex : wrappedIndex
   if (userIndex < 0) return null
   return repliesAfterUserEntry(entries, userIndex)
 }
@@ -550,7 +565,7 @@ export function segmentAgentTurns(entries: readonly AgentReadEntry[], fromIndex:
       current = {
         userIndex: index,
         userText,
-        fromWechat: wechatUserPrefix(userText) !== undefined,
+        fromWechat: isWechatWrappedUserText(userText),
         replies: [],
         hasAssistantEntry: false
       }
