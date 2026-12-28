@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "wechat-panel",
   "name": "WeChat Bridge Panel (Unofficial Third-Party)",
-  "version": "1.4.10",
+  "version": "1.4.11",
   "description": "Unofficial third-party WeChat (Weixin, 微信) bridge plugin for Orca Bots — not affiliated with or endorsed by Orca or Tencent. Scan a QR code with WeChat (ClawBot), then chat from mobile WeChat with any open Orca Bot chat — desktop sync, file and image transfer, and a bilingual 中文/English panel, with no Python or scheduled task needed.",
   "author": {
     "name": "zrishen",
