@@ -1085,7 +1085,7 @@ export interface BridgeSnapshotV2 {
 > **状态栏点击打开面板备注**
 > - Orca 1.4.326 的公开插件 API 没有直接打开插件面板的 Host 方法；`commands.run` 只提供 `sidebar.left.toggle` / `sidebar.right.toggle` 等内置动作。状态栏项可以声明 `command`（manifest `contributes.statusBarItems[].command`，Orca ≥1.4.248），点击时运行 `contributes.commands` 中的 worker 命令；插件面板固定在右侧栏（面板 schema 的 activity bar 与 `orca plugin open` 均只支持 right sidebar），**没有左侧栏插件面板的公开 API**。
 > - 因此 `wechat-status` 增加 `command: "wechat.show"`，manifest 增加 command `Show WeChat Bridge`；worker 启动时调用 `orca.commands.register('wechat.show', ...)`，处理里先 `orca plugin list --json` 找到当前副本的 `pluginKey`（优先从 worker 路径 `plugins/<publisher>.<id>/<hash|current>/` 推断，开发副本取 `isDev` / `local.<id>`，列表失败时回退到路径推断），再执行公开 CLI `orca plugin open <key> --panel wechat-panel --json` 打开或切换到右侧栏面板。失败写入 worker 日志并把错误抛回命令；注册失败只记日志、不阻断桥。
-> - 改动：`orca-plugin.json`、`src/open-panel.ts`、`src/bridge/orca-runtime.ts`（`listPlugins` / `openPluginPanel` / key 解析）、`src/worker.ts`；测试 `src/open-panel.test.ts`、`src/worker.test.ts`。现有状态栏文案/更新、轮询、未读与面板功能保持不变。
+> - 改动：`orca-plugin.json`、`src/open-panel.ts`、`src/bridge/orca-runtime.ts`（`listPlugins` / `openPluginPanel` / key 解析）、`src/worker.ts`；测试 `src/open-panel.test.ts`、`src/worker.test.ts`。现有状态栏文案/更新、轮询、未读与面板功能保持不变。版本升至 `1.4.14`，测试 15 个文件 199 项。
 
 ### 测试策略
 

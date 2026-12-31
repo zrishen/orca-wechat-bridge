@@ -1,6 +1,6 @@
 {
   "name": "orca-wechat-bridge",
-  "version": "1.4.13",
+  "version": "1.4.14",
   "private": true,
   "description": "Unofficial plugin for Orca: chat with your Bots from WeChat (Weixin, 微信) on your phone. Scan a QR code to sign in, sync desktop replies, and send files and voice messages in both directions. Not affiliated with Orca or Tencent.",
   "license": "MIT",
