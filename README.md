@@ -23,7 +23,7 @@ If Orca asks you to approve the plugin, run the install command again with `--ap
 
 Then:
 
-1. Open **WeChat Bridge** from Orca's right sidebar.
+1. Open **WeChat Bridge** from Orca's right sidebar, or click the **WeChat** item in the status bar (the command **Show WeChat Bridge** in the command palette does the same).
 2. Click **Sign in with WeChat** and scan the QR code. If the panel QR code is hard to scan, open it in your system viewer or copy the login link.
 3. Pick an existing Orca Bot and chat in the **Bound chat** list.
 4. Send a message from WeChat to the account you linked. The Bot's reply comes back to WeChat, and the desktop shows the same conversation.
@@ -41,7 +41,7 @@ The right-sidebar panel displays the connection state, open Bot chats, language 
 - **Follow desktop work from your phone.** New completed replies from the desktop chat can be mirrored to WeChat. Old history is not replayed, and replies to messages sent from WeChat are not duplicated.
 - **Photos, files, video, and voice.** Send media from WeChat to the Bot. The Bot can send files back by writing `[WX_FILE:<absolute path>]` in a reply. Files must be in the bridge's `outbox` folder (`%LOCALAPPDATA%\orca-wechat-bridge\outbox` by default) or a folder you allowlist in `attachmentDirs`.
 - **Chinese and English UI.** Follows Orca's interface language by default, with a `ZH` / `EN` switch in the panel.
-- **Quiet and native-looking.** A right-sidebar panel that fits Orca's own Bot list, plus a compact status bar item. Notices only appear for real errors.
+- **Quiet and native-looking.** A right-sidebar panel that fits Orca's own Bot list, plus a compact status bar item that opens or switches to the panel when clicked. Notices only appear for real errors.
 - **Private by default.** Sign-in tokens stay in Orca's encrypted secret store or a private local file. The panel, status bar, and logs only show masked IDs.
 
 ## WeChat commands
@@ -83,7 +83,7 @@ Open **Settings → Plugins → WeChat Bridge**:
 - **Model, effort, and agent settings.** Change a model, reasoning effort, or Agent in Orca desktop or in the Bot's settings in Orca. The bridge does not change them from WeChat.
 - **Sync sends final text only.** While you are signed in and have selected a chat, new completed replies from the desktop are mirrored to WeChat. Reasoning, tool calls, errors, and failed or cancelled turns are skipped. Old history is not replayed; use `/history` if you need it. Control sync with `/sync`, `/sync on`, and `/sync off`, or the switch in the panel.
 - **Attachment limits.** Up to 10 incoming media items per message, 101 MiB per incoming file, 200 MiB per batch, and 100 MiB outbound. Files outside the outbox or allowlisted folders are refused. Voice messages include their transcribed text, and quoted messages are passed along as context.
-- **Panel location.** On Orca 1.4.316, the plugin SDK does not support opening the panel from the status bar item. Open it from the right sidebar. After updating, reload or re-enable the plugin so Orca starts the new version.
+- **Panel location.** Orca plugin panels live in Orca's right sidebar. Click the WeChat item in the bottom status bar (or run **Show WeChat Bridge** from the command palette) to open or switch to the panel; it uses the public `orca` CLI that ships with Orca. Orca 1.4.326 has no public plugin API for a left-sidebar panel. After updating, reload or re-enable the plugin so Orca starts the new version.
 - **QR codes in the panel.** Orca's code block adds small gaps, so some phone scanners struggle with the QR code inside the panel. Use **Open QR code in system viewer** or copy the login link if that happens.
 
 ## Switching from orca-im-bridge
@@ -122,7 +122,7 @@ Orca loads the `.ts` / `.tsx` sources directly, so there is no build step. Type 
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test . (14 test files, 190 tests)
+npm test                # orca plugin test . (15 test files, 199 tests)
 orca plugin check .     # render every panel scenario
 orca plugin inspect . --json
 ```

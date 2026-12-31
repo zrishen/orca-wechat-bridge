@@ -311,6 +311,89 @@ export interface LocalBot {
   hasHomeChat: boolean
 }
 
+export interface PluginListEntry {
+  pluginKey: string
+  status: string
+  isDev: boolean
+  panelIds: string[]
+}
+
+/** Normalize `orca plugin list --json` rows to the fields the panel-open command needs. */
+export function normalizePluginList(payload: unknown): PluginListEntry[] {
+  const record = asRecord(payload)
+  const rows = Array.isArray(record.plugins) ? record.plugins : []
+  const entries: PluginListEntry[] = []
+  for (const row of rows) {
+    const entry = asRecord(row)
+    const pluginKey = typeof entry.pluginKey === 'string' ? entry.pluginKey.trim() : ''
+    if (!pluginKey) continue
+    const panels = Array.isArray(entry.panels) ? entry.panels : []
+    const panelIds = panels
+      .map((panel) => asRecord(panel).id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    entries.push({
+      pluginKey,
+      status: typeof entry.status === 'string' ? entry.status : '',
+      isDev: entry.isDev === true,
+      panelIds
+    })
+  }
+  return entries
+}
+
+/** The key implied by an installed worker's path (`.../plugins/<publisher>.<id>/<hash|current>/...`). */
+export function pluginKeyFromWorkerPath(file: string | null, pluginId: string): string | null {
+  if (!file) return null
+  const parts = file.split(/[\\/]+/)
+  for (let i = parts.length - 2; i >= 1; i -= 1) {
+    const segment = parts[i]!
+    const next = parts[i + 1] ?? ''
+    if (parts[i - 1] === 'plugins' && segment.endsWith(`.${pluginId}`) && /^([0-9a-f]{16,}|current)$/i.test(next)) {
+      return segment
+    }
+  }
+  return null
+}
+
+export interface ChoosePluginKeyOptions {
+  pluginId: string
+  panelId: string
+  pathKey: string | null
+}
+
+/**
+ * Picks this copy among the rows `orca plugin list` answers: the worker's own path key when it is
+ * listed, the only usable copy, a development copy when the worker is not installed, else a
+ * running copy (then the first usable one). Falls back to the path key when the list has no match.
+ */
+export function choosePluginKey(
+  entries: readonly PluginListEntry[],
+  options: ChoosePluginKeyOptions
+): string | null {
+  const candidates = entries.filter(
+    (entry) =>
+      entry.pluginKey.endsWith(`.${options.pluginId}`) &&
+      (entry.status === 'running' || entry.status === 'idle') &&
+      (entry.panelIds.length === 0 || entry.panelIds.includes(options.panelId))
+  )
+  if (options.pathKey && candidates.some((entry) => entry.pluginKey === options.pathKey)) {
+    return options.pathKey
+  }
+  if (candidates.length === 1) return candidates[0]!.pluginKey
+  if (!options.pathKey) {
+    const localKey = `local.${options.pluginId}`
+    const dev =
+      candidates.find((entry) => entry.isDev) ?? candidates.find((entry) => entry.pluginKey === localKey)
+    if (dev) return dev.pluginKey
+  }
+  if (candidates.length > 0) {
+    // The command came from a running worker, so prefer the copy Orca marks as running.
+    const running = candidates.find((entry) => entry.status === 'running')
+    return (running ?? candidates[0]!).pluginKey
+  }
+  return options.pathKey
+}
+
 export interface BotChat {
   id: string
   title: string
@@ -881,5 +964,15 @@ export class OrcaRuntime implements OrcaRuntimeApi {
       { timeoutMs: AGENT_MODELS_TIMEOUT_MS }
     )
     return normalizeAgentModels(payload)
+  }
+
+  async listPlugins(): Promise<PluginListEntry[]> {
+    const payload = await this.callJson('orca plugin list', ['plugin', 'list', '--json'])
+    return normalizePluginList(payload)
+  }
+
+  /** Shows this plugin's panel in Orca's right sidebar (or switches to it when already open). */
+  async openPluginPanel(pluginKey: string, panelId: string): Promise<void> {
+    await this.callJson('orca plugin open', ['plugin', 'open', pluginKey, '--panel', panelId, '--json'])
   }
 }

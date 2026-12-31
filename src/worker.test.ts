@@ -615,6 +615,51 @@ test('effective UI language is passed to the bridge for explicit settings and au
   await autoWorker.deactivate()
 })
 
+test('Show WeChat Bridge command opens the panel and logs failures', async () => {
+  const fake = createFakeBridge({ initial: loggedInSnapshot() })
+  const host = mockHost({ settings: { language: 'zh-CN', dataDir: DATA_DIR } })
+  let opened = 0
+  const worker = await mountInstance(
+    createWorker({
+      createBridge: fake.factory,
+      openPanel: async () => {
+        opened += 1
+      },
+      postThrottleMs: 0
+    }),
+    host
+  )
+  await worker.request('wechat.state')
+  await worker.command('wechat.show')
+  assert.equal(opened, 1)
+  assert.equal(host.refusals.length, 0)
+  await worker.deactivate()
+
+  const failingFake = createFakeBridge({ initial: loggedInSnapshot() })
+  const failingHost = mockHost({ settings: { language: 'zh-CN', dataDir: DATA_DIR } })
+  const failingWorker = await mountInstance(
+    createWorker({
+      createBridge: failingFake.factory,
+      openPanel: async () => {
+        throw new Error('no workspace open')
+      },
+      postThrottleMs: 0
+    }),
+    failingHost
+  )
+  await failingWorker.request('wechat.state')
+  await assert.rejects(
+    () => failingWorker.command('wechat.show'),
+    (error: unknown) => error instanceof Error && /no workspace open/.test(error.message)
+  )
+  assert.ok(
+    failingWorker.logs.some(
+      (line) => line.includes('open panel failed') && line.includes('no workspace open')
+    )
+  )
+  await failingWorker.deactivate()
+})
+
 test('wechat.cached serves the latest in-memory snapshot without probing or refreshing', async () => {
   const fake = createFakeBridge({ initial: loggedInSnapshot() })
   const host = mockHost({ settings: { language: 'zh-CN', dataDir: DATA_DIR } })

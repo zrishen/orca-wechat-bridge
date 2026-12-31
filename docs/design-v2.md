@@ -1081,6 +1081,11 @@ export interface BridgeSnapshotV2 {
 > - **Bot 父行支持折叠/展开**：每个 Bot 父行改为可点击 `ListItem`（带 `▾` / `▸` chevron 指示）。当前绑定 Bot 默认展开、其余 Bot 默认收起（未选任何 Bot 时展开首个）；用户折叠/展开状态保存在面板内 `botExpandedAtom` 中，刷新/推送不重置；切换到另一个 Bot 的聊天时自动展开该 Bot。若已绑定的非主聊天关闭/不可用且所在 Bot 被手动收起，父行仍显示 `已关闭`/`不可用` Badge。
 > - **镜像开关状态提示**：Orca 原生 `Switch` 在暗色模式下 `checked` 轨道为 `bg-foreground`（亮灰）+ `bg-background`（黑圆点），插件不可改色；因此在 `MirrorCard` 内新增紧凑 `● 已开启` / `○ 已关闭`（英文 `● On` / `○ Off`）状态文案，避免误判。
 > - **`mascot:*` 头像调研结论**：`PluginDeclarativeImage` / `readPluginPanelImage` 仅接受插件目录内静态相对路径（`.png`/`.jpg`/`.jpeg`/`.webp`），拒绝 `data:` URL、绝对路径、自定义协议与 `.svg`；`bots.roster` 无 `avatar` 字段；`D:\code\orca\LICENSE` 为 MIT（`Copyright (c) 2026 Lovecast Inc.`），`src/shared/bot-mascots/` 无单独许可证，20 个 mascot 资源为 `K2.svg` / `R3.svg` 及 256px WebP。本次未复制任何 Orca 图片进本仓库，待主人拍板（上游暴露 / 保留 MIT 声明内置 256px WebP / 维持首字头像）。版本升至 `1.4.2`。
+>
+> **状态栏点击打开面板备注**
+> - Orca 1.4.326 的公开插件 API 没有直接打开插件面板的 Host 方法；`commands.run` 只提供 `sidebar.left.toggle` / `sidebar.right.toggle` 等内置动作。状态栏项可以声明 `command`（manifest `contributes.statusBarItems[].command`，Orca ≥1.4.248），点击时运行 `contributes.commands` 中的 worker 命令；插件面板固定在右侧栏（面板 schema 的 activity bar 与 `orca plugin open` 均只支持 right sidebar），**没有左侧栏插件面板的公开 API**。
+> - 因此 `wechat-status` 增加 `command: "wechat.show"`，manifest 增加 command `Show WeChat Bridge`；worker 启动时调用 `orca.commands.register('wechat.show', ...)`，处理里先 `orca plugin list --json` 找到当前副本的 `pluginKey`（优先从 worker 路径 `plugins/<publisher>.<id>/<hash|current>/` 推断，开发副本取 `isDev` / `local.<id>`，列表失败时回退到路径推断），再执行公开 CLI `orca plugin open <key> --panel wechat-panel --json` 打开或切换到右侧栏面板。失败写入 worker 日志并把错误抛回命令；注册失败只记日志、不阻断桥。
+> - 改动：`orca-plugin.json`、`src/open-panel.ts`、`src/bridge/orca-runtime.ts`（`listPlugins` / `openPluginPanel` / key 解析）、`src/worker.ts`；测试 `src/open-panel.test.ts`、`src/worker.test.ts`。现有状态栏文案/更新、轮询、未读与面板功能保持不变。
 
 ### 测试策略
 

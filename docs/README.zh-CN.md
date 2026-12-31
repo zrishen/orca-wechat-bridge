@@ -23,7 +23,7 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 
 然后：
 
-1. 从 Orca 右侧栏打开 **微信连接器**。
+1. 从 Orca 右侧栏打开 **微信连接器**，或者点击底部状态栏的 **微信** 入口（在命令面板运行 **Show WeChat Bridge** 也可以）。
 2. 点 **「登录微信」** 扫码。面板里的二维码不好扫时，可以在系统查看器里打开二维码，或者复制登录链接。
 3. 在 **「绑定的聊天」** 列表里选择一个已有的 Orca Bot 和聊天。
 4. 用微信给已绑定的账号发一条消息。Bot 的回复会回到微信，桌面端看到的是同一段对话。
@@ -41,7 +41,7 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 - **在手机上跟进桌面的任务。** 桌面聊天里新完成的回复可以同步到微信。旧历史不会回放，微信发起的对话也不会重复发。
 - **图片、文件、视频和语音双向传。** 你在微信里发的媒体会交给 Bot。Bot 在回复里写 `[WX_FILE:<绝对路径>]` 就能把文件发回给你。文件必须放在连接器的 `outbox` 目录（默认是 `%LOCALAPPDATA%\orca-wechat-bridge\outbox`），或者在 `attachmentDirs` 里加过白名单的目录。
 - **中英双语界面。** 默认跟随 Orca 界面语言，也可以在面板里用 `ZH` / `EN` 切换。
-- **安静、像 Orca 自带的面板。** 右侧栏面板的样子贴近 Orca 原生的 Bot 列表，状态栏只占一小块。只有真出错时才显示提示。
+- **安静、像 Orca 自带的面板。** 右侧栏面板的样子贴近 Orca 原生的 Bot 列表，状态栏只占一小块，点击即可打开或切换到面板。只有真出错时才显示提示。
 - **默认保护隐私。** 登录令牌存在 Orca 的加密密钥存储或本机私有文件里。面板、状态栏和日志只显示脱敏后的 ID。
 
 ## 微信命令
@@ -83,7 +83,7 @@ orca plugin open zrishen.wechat-panel --panel wechat-panel
 - **模型、推理强度和 Agent 设置。** 要修改模型、推理强度或 Agent，请在 Orca 桌面端或 Orca 的 Bot 设置里操作；连接器不会从微信修改这些设置。
 - **同步只发最终文字。** 登录并选好聊天后，桌面端新完成的回复会同步到微信；思考过程、工具调用、报错和失败/取消的回合会跳过。旧历史不会回放，需要时用 `/history`。可以在微信里用 `/sync`、`/sync on`、`/sync off`，或者用面板上的开关控制。
 - **附件限制。** 每条消息最多 10 个入站媒体，单文件 101 MiB，单批 200 MiB，出站 100 MiB。不在 outbox 或白名单目录里的文件会被拒绝。语音消息会附上转写文字，引用消息会作为上下文一起传入。
-- **面板位置。** Orca 1.4.316 的插件接口不支持从状态栏打开面板，请从右侧栏打开。更新插件后重新加载或重新启用一下，Orca 才会用新版本。
+- **面板位置。** Orca 的插件面板位于右侧栏。点击底部状态栏的微信入口（或在命令面板运行 **Show WeChat Bridge**）即可打开或切换到面板；它使用 Orca 自带的公开 `orca` CLI。Orca 1.4.326 没有把插件面板放到左侧栏的公开 API。更新插件后重新加载或重新启用一下，Orca 才会用新版本。
 - **面板里的二维码。** Orca 的代码块自带一点间距，有些手机扫码器不太好识别面板里的二维码。遇到这种情况，用 **「在系统查看器中打开二维码」** 或复制登录链接。
 
 ## 从 orca-im-bridge 迁移
@@ -122,7 +122,7 @@ Orca 直接加载 `.ts` / `.tsx` 源码，没有构建步骤。`.orca/` 下的�
 ```sh
 npm run validate        # orca plugin validate .
 npm run typecheck       # tsc -p .
-npm test                # orca plugin test .（14 个测试文件、190 个测试）
+npm test                # orca plugin test .（15 个测试文件、199 个测试）
 orca plugin check .     # 渲染全部面板场景
 orca plugin inspect . --json
 ```

@@ -38,6 +38,12 @@
         "ui": "components"
       }
     ],
+    "commands": [
+      {
+        "id": "wechat.show",
+        "title": "Show WeChat Bridge"
+      }
+    ],
     "settings": [
       {
         "key": "language",
@@ -70,7 +76,8 @@
         "text": "WeChat Bridge",
         "icon": "link",
         "tone": "neutral",
-        "tooltip": "WeChat Bridge: unofficial third-party plugin, not affiliated with Orca or Tencent."
+        "tooltip": "WeChat Bridge: unofficial third-party plugin, not affiliated with Orca or Tencent.",
+        "command": "wechat.show"
       }
     ]
   }

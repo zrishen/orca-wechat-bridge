@@ -14,6 +14,7 @@ import { OrcaRuntime } from './bridge/orca-runtime'
 import { BridgeStateStore, dataDirLabel, defaultDataDir, ensurePrivateDir } from './bridge/state'
 import type { SecretStore } from './bridge/state'
 import { actionResultText, normalizeLanguageSetting, statusBarView } from './i18n'
+import { SHOW_PANEL_COMMAND_ID, defaultOpenPanel } from './open-panel'
 import type {
   ActionResultKind,
   ActionResultV2,
@@ -76,6 +77,8 @@ export type QrViewer = (pngPath: string) => Promise<void>
 export interface WorkerDependencies {
   createBridge?: WorkerBridgeFactory
   openQrViewer?: QrViewer
+  /** Opens/switches to this plugin's sidebar panel from the status bar command (tests override). */
+  openPanel?: () => Promise<void>
   /** Minimum spacing between snapshot pushes when state changes rapidly. */
   postThrottleMs?: number
   /** Override the default data directory (mainly for tests). */
@@ -232,6 +235,7 @@ interface WorkerRuntimeState {
   orca: OrcaWorkerApi
   createBridge: WorkerBridgeFactory
   openQrViewer: QrViewer
+  openPanel: () => Promise<void>
   postThrottleMs: number
   defaultDataDirOverride?: string
   disposed: boolean
@@ -256,6 +260,7 @@ interface WorkerRuntimeState {
   postTimer?: ReturnType<typeof setTimeout>
   pendingPost: boolean
   lastBarKey: string
+  commandSub?: { dispose(): void }
   settingsSub?: { dispose(): void }
   settingsChain: Promise<void>
 }
@@ -680,8 +685,31 @@ async function shutdownState(state: WorkerRuntimeState): Promise<void> {
     // ignore
   }
   state.settingsSub = undefined
+  try {
+    state.commandSub?.dispose()
+  } catch {
+    // ignore
+  }
+  state.commandSub = undefined
   void removeQrFile(state.dataDir)
   await Promise.all([stopBridgeWithDeadline(state.bridge), persist])
+}
+
+function registerCommands(state: WorkerRuntimeState, orca: OrcaWorkerApi): void {
+  try {
+    const commands = orca.commands
+    if (!commands || typeof commands.register !== 'function') return
+    state.commandSub = commands.register(SHOW_PANEL_COMMAND_ID, async () => {
+      try {
+        await state.openPanel()
+      } catch (error) {
+        logLine(state, `wechat: open panel failed (${errorText(error)})`)
+        throw error instanceof Error ? error : new Error(errorText(error))
+      }
+    })
+  } catch (error) {
+    logLine(state, `wechat: command registration failed (${errorText(error)})`)
+  }
 }
 
 function registerHandlers(state: WorkerRuntimeState, orca: OrcaWorkerApi): void {
@@ -838,6 +866,7 @@ function activateInstance(orca: OrcaWorkerApi, deps: WorkerDependencies): Worker
     orca,
     createBridge: deps.createBridge ?? createDefaultBridge,
     openQrViewer: deps.openQrViewer ?? openWithSystemViewer,
+    openPanel: deps.openPanel ?? defaultOpenPanel,
     postThrottleMs: deps.postThrottleMs ?? DEFAULT_POST_THROTTLE_MS,
     defaultDataDirOverride: deps.defaultDataDir,
     disposed: false,
@@ -855,6 +884,7 @@ function activateInstance(orca: OrcaWorkerApi, deps: WorkerDependencies): Worker
     settingsChain: Promise.resolve()
   }
   registerHandlers(state, orca)
+  registerCommands(state, orca)
   try {
     state.settingsSub = orca.settings.onDidChange(({ key }) => {
       if (state.disposed) return
